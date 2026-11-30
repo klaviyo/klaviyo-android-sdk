@@ -13,12 +13,13 @@ import kotlinx.coroutines.flow.Flow
  */
 interface MobileInbox {
     /**
-     * Emits when the inbox's messages change: a push is captured, a message's state changes, or
-     * messages are cleared. A host that shows the inbox fetches again when it emits.
+     * Emits when the inbox's messages change: a push is captured, a message's state changes,
+     * messages are cleared, or the company ID (API key) changes. A host that shows the inbox
+     * fetches again when it emits.
      *
      * A signal, not a diff. It carries no data, and a burst of changes may arrive as one emission.
      * It can also fire for a change that doesn't affect what the host is showing, such as another
-     * company's messages. Nothing is replayed, so collect first and then fetch, or a change in
+     * company's messages, or a company switch whose new company has the same messages to show. Nothing is replayed, so collect first and then fetch, or a change in
      * between is missed. Collecting does not open the on-device store.
      */
     val changes: Flow<Unit>

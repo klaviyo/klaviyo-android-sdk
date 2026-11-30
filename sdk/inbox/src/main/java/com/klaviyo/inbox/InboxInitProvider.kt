@@ -32,6 +32,7 @@ internal class InboxInitProvider : ContentProvider() {
         // Move service registration to Analytics startup if another module needs it.
         Registry.registerOnce<StateChangeObservers> { StateChangeObservers() }
         Registry.get<StateChangeObservers>().add(Registry.get<InboxResetGate>()::onStateChange)
+        Registry.get<StateChangeObservers>().add(dataSource::onStateChange)
         Registry.getOrNull<PushNotificationDispatcher>()
             ?.onKlaviyoNotification(InboxCaptureObserver(appContext))
             ?: Registry.log.warning(

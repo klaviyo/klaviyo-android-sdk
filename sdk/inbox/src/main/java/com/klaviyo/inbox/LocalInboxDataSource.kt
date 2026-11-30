@@ -10,7 +10,8 @@ internal interface LocalInboxDataSource {
     /**
      * Emits once after each committed write that changed what a read returns: a stored push
      * (together with the trim it triggers), a state change that altered a message, and a clear that
-     * removed messages. Duplicates and changes that alter nothing do not emit.
+     * removed messages. [RoomInboxDataSource.onStateChange] also emits when the company ID changes.
+     * Duplicates and changes that alter nothing do not emit.
      *
      * Conflated and never blocks a writer: emissions that pile up while a collector is busy merge
      * into one. Nothing is replayed, so collect before reading.
