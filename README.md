@@ -1323,7 +1323,6 @@ Capture is best-effort. A push is not captured when:
 - Notifications are disabled for your app (Android 13+ `POST_NOTIFICATIONS` denied, or turned off in settings).
   The notification may still arrive as a data message, but it is not added to the inbox, so the inbox can be
   missing messages the user never saw.
-- The push has no valid send timestamp in its tracking data.
 - The store write takes longer than one second. Display continues and the write finishes in the background.
 
 The module ships its own consumer ProGuard/R8 rules, so no additional rules are needed.
@@ -1335,7 +1334,7 @@ Reads and state changes cover the company the SDK was initialized with, so they 
 `Klaviyo.mobileInbox.fetchPage` returns one page of messages, newest first. By default a page holds unarchived
 messages, read or unread. Use `InboxQuery` to set the page size (1-100, default 20) or filter by read and
 archived state, and pass `nextCursor` from one page into the next query to keep paging.
-`fetchUnreadCount` returns the count of unread, unarchived messages, which is what an inbox badge shows.
+`fetchUnreadCount` returns the count of unread, unarchived messages, which is what an inbox badge might show.
 
 <details open>
    <summary>Kotlin</summary>
@@ -1431,7 +1430,8 @@ fetch so a change in between is not missed. From Java, use `KlaviyoInbox.addChan
 `removeChangeListener`.
 
 ### Tracking Clicks
-When the user taps a message, or one of its buttons, call `trackMessageClick(message, action)`. It records a
+When the user taps a message, or one of the buttons your UI shows for it (built from `message.actions`),
+call `trackMessageClick(message, action)`. It records a
 **Clicked App Inbox Message** event, and does not mark the message read or open its destination. Navigating to
 `message.defaultDestination` or `action.destination` stays with your app. The SDK does not mark
 messages read automatically, so also update message state where it fits your UI.
