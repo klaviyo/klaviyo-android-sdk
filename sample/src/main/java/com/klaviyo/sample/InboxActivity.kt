@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
@@ -55,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
@@ -161,7 +164,10 @@ private fun InboxScreen(viewModel: InboxViewModel, onBack: () -> Unit) {
                     .padding(start = 4.dp, end = 4.dp, top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onBack) { Text("Back") }
+                TextButton(
+                    onClick = onBack,
+                    modifier = Modifier.semantics { testTag = InboxTestTags.BTN_BACK }
+                ) { Text("Back") }
                 Text(
                     text = "Inbox",
                     style = MaterialTheme.typography.titleLarge,
@@ -456,10 +462,12 @@ private fun MessageSheet(
     onToggleArchive: () -> Unit,
     onTapAction: (InboxAction) -> Unit
 ) {
+    val context = LocalContext.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
                 .semantics { testTag = InboxTestTags.DETAIL },
@@ -468,7 +476,7 @@ private fun MessageSheet(
             Text(message.title ?: "(no title)", style = MaterialTheme.typography.titleLarge)
             Text(
                 text = DateUtils.formatDateTime(
-                    null,
+                    context,
                     message.sentAt,
                     DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR
                 ),
@@ -496,7 +504,10 @@ private fun MessageSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            OutlinedButton(onClick = onToggleArchive) {
+            OutlinedButton(
+                onClick = onToggleArchive,
+                modifier = Modifier.semantics { testTag = InboxTestTags.BTN_DETAIL_ARCHIVE }
+            ) {
                 Text(if (message.isArchived) "Unarchive" else "Archive")
             }
         }

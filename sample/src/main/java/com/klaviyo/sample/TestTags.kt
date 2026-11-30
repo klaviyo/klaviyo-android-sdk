@@ -64,6 +64,8 @@ object InboxTestTags {
     const val BTN_DEVELOPER = "inbox_developer_button"
     const val MORE_MENU = "inbox_more_menu"
     const val DETAIL = "inbox_detail_screen"
+    const val BTN_BACK = "inbox_back_button"
+    const val BTN_DETAIL_ARCHIVE = "inbox_detail_archive_button"
 
     fun mailbox(name: String) = "inbox_mailbox_$name"
     fun action(id: String) = "inbox_action_$id"
