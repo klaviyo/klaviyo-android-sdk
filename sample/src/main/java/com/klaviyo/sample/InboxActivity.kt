@@ -3,54 +3,83 @@ package com.klaviyo.sample
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.pullrefresh.PullRefreshIndicator
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.klaviyo.inbox.InboxAction
 import com.klaviyo.inbox.InboxArchiveFilter
 import com.klaviyo.inbox.InboxMessage
 import com.klaviyo.inbox.InboxReadFilter
 import com.klaviyo.inbox.InboxStateChange
 import com.klaviyo.sample.ui.theme.KlaviyoAndroidSdkTheme
-import java.text.DateFormat
-import java.util.Date
+import kotlinx.coroutines.delay
 
 /**
- * SETUP NOTE: A Mobile Inbox validation screen, opened from the "Mobile Inbox" section of the main
- * screen. It is a developer tool for exercising the SDK's Inbox API, not a customer inbox UI.
+ * SETUP NOTE: The sample's Mobile Inbox screen, opened from the "Mobile Inbox" section of the main
+ * screen. Mobile Inbox gives your app the messages and their read and archived state. The list, the
+ * swipe actions and the detail sheet here are this sample's own UI, so build yours however suits your
+ * app. The SDK never opens a message's destination: when the user taps one, your app decides where
+ * it goes.
  *
  * Mobile Inbox is opt-in by dependency: the `inbox` module is added to this app's build file and
- * nothing else is needed to start capturing pushes. Your own inbox UI decides how to render
- * messages and where a tap goes. See the main README's "Mobile Inbox" section.
+ * nothing else is needed to start capturing pushes. See [InboxViewModel] for the SDK calls.
  */
 class InboxActivity : ComponentActivity() {
 
@@ -72,9 +101,29 @@ class InboxActivity : ComponentActivity() {
     }
 }
 
+/** Which messages the list shows, as the read and archive filters the SDK's queries take */
+private enum class Mailbox(
+    val title: String,
+    val read: InboxReadFilter,
+    val archive: InboxArchiveFilter
+) {
+    INBOX("Inbox", InboxReadFilter.ALL, InboxArchiveFilter.ACTIVE),
+    UNREAD("Unread", InboxReadFilter.UNREAD, InboxArchiveFilter.ACTIVE),
+    ARCHIVED("Archived", InboxReadFilter.ALL, InboxArchiveFilter.ARCHIVED)
+}
+
+@OptIn(ExperimentalMaterialApi::class)
 @Composable
 private fun InboxScreen(viewModel: InboxViewModel, onBack: () -> Unit) {
     val state by viewModel.state.collectAsState()
+    var opened by remember { mutableStateOf<InboxMessage?>(null) }
+    var showDeveloper by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+
+    val mailbox = Mailbox.entries.first {
+        it.read == state.readFilter && it.archive == state.archiveFilter
+    }
+    val messages = state.pages.flatten()
 
     // Pushes are captured while the app is in the background, so read again on return
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -86,195 +135,437 @@ private fun InboxScreen(viewModel: InboxViewModel, onBack: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LazyColumn(
+    // The notice is a toast-like banner, so clear it after a moment
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(NOTICE_MILLIS)
+            viewModel.clearNotice()
+        }
+    }
+
+    val pullState = rememberPullRefreshState(
+        refreshing = state.isRefreshing,
+        onRefresh = { viewModel.reload(refreshing = true) }
+    )
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .systemBarsPadding()
-            .semantics { testTag = InboxTestTags.SCREEN },
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .semantics { testTag = InboxTestTags.SCREEN }
     ) {
-        item {
+        Column(modifier = Modifier.fillMaxSize()) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 4.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Mobile Inbox", style = MaterialTheme.typography.headlineSmall)
                 TextButton(onClick = onBack) { Text("Back") }
-            }
-            Text(
-                text = "Unread: ${state.unreadCount ?: "-"}",
-                modifier = Modifier.semantics { testTag = InboxTestTags.UNREAD_BADGE }
-            )
-            Text(
-                text = "${state.pages.sumOf { it.size }} message(s) on ${state.pages.size} page(s)",
-                modifier = Modifier.semantics { testTag = InboxTestTags.SUMMARY }
-            )
-            Text(
-                text = "Change signals: ${state.changeSignals}",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.semantics { testTag = InboxTestTags.CHANGE_SIGNAL_COUNT }
-            )
-            state.error?.let {
                 Text(
-                    text = it,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.semantics { testTag = InboxTestTags.ERROR }
+                    text = "Inbox",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f)
                 )
+                Box {
+                    TextButton(
+                        onClick = { menuOpen = true },
+                        modifier = Modifier.semantics { testTag = InboxTestTags.MORE_MENU }
+                    ) { Text("More") }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        MenuItem("Mark all as read", InboxTestTags.BTN_MARK_ALL_READ) {
+                            menuOpen = false
+                            viewModel.markAllRead()
+                        }
+                        MenuItem("Archive all", InboxTestTags.BTN_ARCHIVE_ALL) {
+                            menuOpen = false
+                            viewModel.archiveAll()
+                        }
+                        MenuItem("Restore archived", InboxTestTags.BTN_UNARCHIVE_ALL) {
+                            menuOpen = false
+                            viewModel.unarchiveAll()
+                        }
+                        HorizontalDivider()
+                        MenuItem("Clear all", InboxTestTags.BTN_CLEAR_ALL) {
+                            menuOpen = false
+                            viewModel.clearAll()
+                        }
+                        MenuItem("Developer info", InboxTestTags.BTN_DEVELOPER) {
+                            menuOpen = false
+                            showDeveloper = true
+                        }
+                    }
+                }
             }
-            state.notice?.let {
-                Text(
-                    text = it,
-                    modifier = Modifier.semantics { testTag = InboxTestTags.STATE_NOTICE }
+
+            TabRow(selectedTabIndex = mailbox.ordinal) {
+                Mailbox.entries.forEach { entry ->
+                    Tab(
+                        selected = entry == mailbox,
+                        onClick = {
+                            viewModel.setReadFilter(entry.read)
+                            viewModel.setArchiveFilter(entry.archive)
+                        },
+                        modifier = Modifier.semantics {
+                            testTag = InboxTestTags.mailbox(entry.name.lowercase())
+                        },
+                        text = {
+                            val unread = state.unreadCount ?: 0
+                            Text(
+                                if (entry == Mailbox.UNREAD && unread > 0) "${entry.title} ($unread)" else entry.title
+                            )
+                        }
+                    )
+                }
+            }
+
+            Box(modifier = Modifier.weight(1f).pullRefresh(pullState)) {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    state.error?.let {
+                        item {
+                            Text(
+                                text = "Couldn't load the inbox: $it",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier
+                                    .padding(16.dp)
+                                    .semantics { testTag = InboxTestTags.ERROR }
+                            )
+                        }
+                    }
+                    items(messages, key = { it.id }) { message ->
+                        SwipeableRow(
+                            message = message,
+                            onOpen = {
+                                viewModel.open(message)
+                                opened = message
+                            },
+                            onToggleRead = {
+                                viewModel.updateState(
+                                    message,
+                                    if (message.isRead) InboxStateChange.MARK_UNREAD else InboxStateChange.MARK_READ
+                                )
+                            },
+                            onToggleArchive = {
+                                viewModel.updateState(
+                                    message,
+                                    if (message.isArchived) InboxStateChange.UNARCHIVE else InboxStateChange.ARCHIVE
+                                )
+                            }
+                        )
+                        HorizontalDivider()
+                    }
+                }
+                if (messages.isEmpty() && state.error == null && !state.isRefreshing) {
+                    EmptyState(mailbox)
+                }
+                PullRefreshIndicator(
+                    refreshing = state.isRefreshing,
+                    state = pullState,
+                    modifier = Modifier.align(Alignment.TopCenter)
                 )
             }
         }
 
-        item {
-            FilterRow("Read", InboxReadFilter.entries, state.readFilter, InboxTestTags::readFilter) {
-                viewModel.setReadFilter(it)
-            }
-            FilterRow(
-                "Archive",
-                InboxArchiveFilter.entries,
-                state.archiveFilter,
-                InboxTestTags::archiveFilter
-            ) { viewModel.setArchiveFilter(it) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Page size")
-                TextButton(
-                    onClick = { viewModel.setPageSize(state.pageSize - 1) },
-                    modifier = Modifier.semantics { testTag = InboxTestTags.PAGE_SIZE_DECREASE }
-                ) { Text("-") }
-                Text(
-                    text = "${state.pageSize}",
-                    modifier = Modifier.semantics { testTag = InboxTestTags.PAGE_SIZE_VALUE }
-                )
-                TextButton(
-                    onClick = { viewModel.setPageSize(state.pageSize + 1) },
-                    modifier = Modifier.semantics { testTag = InboxTestTags.PAGE_SIZE_INCREASE }
-                ) { Text("+") }
-                TextButton(onClick = { viewModel.reload(refreshing = true) }) { Text("Refresh") }
-            }
+        state.notice?.let { notice ->
+            Snackbar(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(16.dp)
+                    .semantics { testTag = InboxTestTags.STATE_NOTICE }
+            ) { Text(notice) }
         }
+    }
 
-        item {
-            Text("Bulk actions", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = viewModel::archiveAll,
-                    modifier = Modifier.semantics { testTag = InboxTestTags.BTN_ARCHIVE_ALL }
-                ) { Text("Archive all") }
-                OutlinedButton(
-                    onClick = viewModel::markAllRead,
-                    modifier = Modifier.semantics { testTag = InboxTestTags.BTN_MARK_ALL_READ }
-                ) { Text("Read all") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = viewModel::unarchiveAll,
-                    modifier = Modifier.semantics { testTag = InboxTestTags.BTN_UNARCHIVE_ALL }
-                ) { Text("Unarchive all") }
-                OutlinedButton(
-                    onClick = viewModel::clearAll,
-                    modifier = Modifier.semantics { testTag = InboxTestTags.BTN_CLEAR_ALL }
-                ) { Text("Clear all") }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        }
-
-        if (state.pages.all { it.isEmpty() } && state.error == null) {
-            item {
-                Text(
-                    text = "No messages. Send a push from Klaviyo, then return to this screen.",
-                    modifier = Modifier.semantics { testTag = InboxTestTags.EMPTY }
+    opened?.let { snapshot ->
+        // The stored copy, so the read and archived state shown stays current
+        val message = messages.firstOrNull { it.id == snapshot.id } ?: snapshot
+        MessageSheet(
+            message = message,
+            onDismiss = { opened = null },
+            onToggleArchive = {
+                viewModel.updateState(
+                    message,
+                    if (message.isArchived) InboxStateChange.UNARCHIVE else InboxStateChange.ARCHIVE
                 )
-            }
-        }
+                opened = null
+            },
+            onTapAction = { action -> viewModel.trackActionClick(message, action) }
+        )
+    }
 
-        state.pages.forEachIndexed { index, page ->
-            item(key = "page-$index") {
-                Text(
-                    text = "Page ${index + 1}",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.semantics { testTag = InboxTestTags.pageHeader(index) }
-                )
-            }
-            items(page, key = { it.id }) { MessageRow(it, viewModel) }
-        }
+    if (showDeveloper) {
+        DeveloperSheet(
+            state = state,
+            messageCount = messages.size,
+            onPageSize = viewModel::setPageSize,
+            onDismiss = { showDeveloper = false }
+        )
     }
 }
 
 @Composable
-private fun <T : Enum<T>> FilterRow(
-    label: String,
-    options: List<T>,
-    selected: T,
-    tag: (String) -> String,
-    onSelect: (T) -> Unit
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+private fun MenuItem(label: String, tag: String, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        onClick = onClick,
+        modifier = Modifier.semantics { testTag = tag }
+    )
+}
+
+@Composable
+private fun EmptyState(mailbox: Mailbox) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp)
+            .semantics { testTag = InboxTestTags.EMPTY },
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(label, modifier = Modifier.padding(end = 4.dp))
-        options.forEach { option ->
-            val name = option.name.lowercase().replaceFirstChar { it.uppercase() }
-            val modifier = Modifier.semantics { testTag = tag(option.name.lowercase()) }
-            if (option == selected) {
-                Button(onClick = { onSelect(option) }, modifier = modifier) { Text(name) }
-            } else {
-                OutlinedButton(onClick = { onSelect(option) }, modifier = modifier) { Text(name) }
+        Text(
+            text = if (mailbox == Mailbox.ARCHIVED) "Nothing archived" else "No messages",
+            style = MaterialTheme.typography.titleMedium
+        )
+        Text(
+            text = "Push notifications from Klaviyo show up here.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * One message, laid out the way a mail client shows it: a dot for unread, the title in bold until it is
+ * read, a two line preview, and when it was sent. Swipe right toggles read, swipe left toggles archive.
+ * The row springs back after each swipe, since the list reloads from the SDK and shows the new state.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeableRow(
+    message: InboxMessage,
+    onOpen: () -> Unit,
+    onToggleRead: () -> Unit,
+    onToggleArchive: () -> Unit
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> onToggleRead()
+                SwipeToDismissBoxValue.EndToStart -> onToggleArchive()
+                SwipeToDismissBoxValue.Settled -> Unit
+            }
+            // Never settle on the swiped side: the list reloads from the SDK instead
+            false
+        }
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        backgroundContent = {
+            val toRead = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(if (toRead) Color(SWIPE_READ) else Color(SWIPE_ARCHIVE))
+                    .padding(horizontal = 20.dp),
+                contentAlignment = if (toRead) Alignment.CenterStart else Alignment.CenterEnd
+            ) {
+                Text(
+                    text = if (toRead) {
+                        if (message.isRead) "Mark unread" else "Mark read"
+                    } else {
+                        if (message.isArchived) "Unarchive" else "Archive"
+                    },
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+    ) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpen)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .semantics { testTag = InboxTestTags.message(message.id) },
+                verticalAlignment = Alignment.Top
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 6.dp, end = 10.dp)
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (message.isRead) Color.Transparent else MaterialTheme.colorScheme.primary
+                        )
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = message.title ?: "(no title)",
+                            fontWeight = if (message.isRead) FontWeight.Normal else FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = relativeTime(message.sentAt),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (message.isRead) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                        )
+                    }
+                    message.body?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (message.isArchived) {
+                        Text(
+                            text = "Archived",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(SWIPE_ARCHIVE)
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 /**
- * One message. Unread is bold, archived is labelled. The buttons are named for the change a tap
- * makes, and "Tap" records a click without touching state, since the two are independent.
+ * SETUP NOTE: What your app shows when a message is opened. The SDK hands over the message's content,
+ * buttons and destinations, and records clicks when you ask. It never navigates, so a real app would
+ * route `defaultDestination` and each `action.destination` through its own deep link handling here.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MessageRow(message: InboxMessage, viewModel: InboxViewModel) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { testTag = InboxTestTags.message(message.id) }
-    ) {
-        Text(
-            text = message.title ?: "(no title)",
-            fontWeight = if (message.isRead) FontWeight.Normal else FontWeight.Bold
-        )
-        message.body?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        Text(
-            text = buildString {
-                append(DateFormat.getDateTimeInstance().format(Date(message.sentAt)))
-                if (message.isArchived) append("  ·  archived")
-                append("  ·  ${message.defaultDestination.type}")
-            },
-            style = MaterialTheme.typography.bodySmall
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(
-                onClick = {
-                    viewModel.updateState(
-                        message,
-                        if (message.isRead) InboxStateChange.MARK_UNREAD else InboxStateChange.MARK_READ
-                    )
-                },
-                modifier = Modifier.semantics { testTag = InboxTestTags.readToggle(message.id) }
-            ) { Text(if (message.isRead) "Mark unread" else "Mark read") }
-            TextButton(
-                onClick = {
-                    viewModel.updateState(
-                        message,
-                        if (message.isArchived) InboxStateChange.UNARCHIVE else InboxStateChange.ARCHIVE
-                    )
-                },
-                modifier = Modifier.semantics { testTag = InboxTestTags.archiveToggle(message.id) }
-            ) { Text(if (message.isArchived) "Unarchive" else "Archive") }
-            TextButton(onClick = { viewModel.trackClick(message) }) { Text("Tap") }
+private fun MessageSheet(
+    message: InboxMessage,
+    onDismiss: () -> Unit,
+    onToggleArchive: () -> Unit,
+    onTapAction: (InboxAction) -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp)
+                .semantics { testTag = InboxTestTags.DETAIL },
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(message.title ?: "(no title)", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = DateUtils.formatDateTime(
+                    null,
+                    message.sentAt,
+                    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_YEAR
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            message.body?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+            message.mediaUrl?.let {
+                Text(
+                    text = "Image: $it",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            message.actions.forEach { action ->
+                Button(
+                    onClick = { onTapAction(action) },
+                    modifier = Modifier.semantics { testTag = InboxTestTags.action(action.id) }
+                ) { Text(action.label) }
+            }
+            val destination = message.defaultDestination
+            Text(
+                text = "Tapping this message leads to ${destination.type} → ${destination.url ?: "the app"}. " +
+                    "The SDK does not navigate; your app does.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedButton(onClick = onToggleArchive) {
+                Text(if (message.isArchived) "Unarchive" else "Archive")
+            }
         }
-        HorizontalDivider()
     }
 }
+
+/** The knobs and counters a developer checks while integrating, kept out of the inbox itself */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeveloperSheet(
+    state: InboxViewModel.State,
+    messageCount: Int,
+    onPageSize: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Developer info", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = "$messageCount message(s) on ${state.pages.size} page(s)",
+                modifier = Modifier.semantics { testTag = InboxTestTags.SUMMARY }
+            )
+            Text(
+                text = "Unread count: ${state.unreadCount ?: "-"}",
+                modifier = Modifier.semantics { testTag = InboxTestTags.UNREAD_BADGE }
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Page size: ${state.pageSize}",
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { testTag = InboxTestTags.PAGE_SIZE_VALUE }
+                )
+                OutlinedButton(
+                    onClick = { onPageSize(state.pageSize - 1) },
+                    modifier = Modifier.semantics { testTag = InboxTestTags.PAGE_SIZE_DECREASE }
+                ) { Text("-") }
+                Spacer(Modifier.size(8.dp))
+                OutlinedButton(
+                    onClick = { onPageSize(state.pageSize + 1) },
+                    modifier = Modifier.semantics { testTag = InboxTestTags.PAGE_SIZE_INCREASE }
+                ) { Text("+") }
+            }
+            Text(
+                text = "Change signals: ${state.changeSignals}",
+                modifier = Modifier.semantics { testTag = InboxTestTags.CHANGE_SIGNAL_COUNT }
+            )
+            Text(
+                text = "Counts pushes captured in the background as well as changes made here.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private fun relativeTime(epochMillis: Long): String = DateUtils.getRelativeTimeSpanString(
+    epochMillis,
+    System.currentTimeMillis(),
+    DateUtils.MINUTE_IN_MILLIS,
+    DateUtils.FORMAT_ABBREV_RELATIVE
+).toString()
+
+private const val NOTICE_MILLIS = 3_000L
+private const val SWIPE_READ = 0xFF2F6FED
+private const val SWIPE_ARCHIVE = 0xFFE08A00

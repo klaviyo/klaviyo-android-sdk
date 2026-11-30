@@ -3,6 +3,7 @@ package com.klaviyo.sample
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.klaviyo.analytics.Klaviyo
+import com.klaviyo.inbox.InboxAction
 import com.klaviyo.inbox.InboxArchiveFilter
 import com.klaviyo.inbox.InboxCursor
 import com.klaviyo.inbox.InboxException
@@ -150,7 +151,7 @@ class InboxViewModel : ViewModel() {
     /** Applies [change] to one message. Read and archived are independent */
     fun updateState(message: InboxMessage, change: InboxStateChange) = run {
         val exists = Klaviyo.mobileInbox.updateMessageState(message.id, change)
-        if (exists) "${change.name} applied" else "Message ${message.id} is not stored"
+        if (exists) null else "That message is no longer stored"
     }
 
     /** Archives every message that is not archived yet, read or unread */
@@ -186,18 +187,25 @@ class InboxViewModel : ViewModel() {
     }
 
     /**
-     * Records a tap on [message] as a Clicked App Inbox Message event. A click never changes
-     * message state, and the SDK never opens the destination: navigation stays with the app.
+     * The user opened [message]: record the click, then mark it read. A click never changes message
+     * state, and the SDK never opens the destination, so these are two separate calls and
+     * navigation stays with the app.
      */
-    fun trackClick(message: InboxMessage) {
+    fun open(message: InboxMessage) {
         Klaviyo.mobileInbox.trackMessageClick(message)
-        val destination = message.defaultDestination
-        val target = "${destination.type} ${destination.url.orEmpty()}"
-        _state.update { it.copy(notice = "Click tracked. Destination: $target") }
+        if (!message.isRead) updateState(message, InboxStateChange.MARK_READ)
     }
 
+    /** The user tapped one of [message]'s buttons */
+    fun trackActionClick(message: InboxMessage, action: InboxAction) {
+        Klaviyo.mobileInbox.trackMessageClick(message, action)
+        _state.update { it.copy(notice = "Click tracked for \"${action.label}\"") }
+    }
+
+    fun clearNotice() = _state.update { it.copy(notice = null) }
+
     /** Runs a state change, shows its outcome, then reads again */
-    private fun run(block: suspend () -> String) {
+    private fun run(block: suspend () -> String?) {
         viewModelScope.launch {
             val notice = try {
                 block()
@@ -217,7 +225,7 @@ class InboxViewModel : ViewModel() {
     }
 
     companion object {
-        const val DEFAULT_PAGE_SIZE = 5
+        const val DEFAULT_PAGE_SIZE = 20
         private const val MAX_PAGES = 100
     }
 }
