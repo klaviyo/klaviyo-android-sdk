@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
  * SDK's Inbox API, not a customer inbox UI: it never opens a message's destination.
  *
  * Shows the whole Mobile Inbox read and write surface in one place:
- * - `fetchPage` walked page by page with a cursor, and `fetchUnreadCount`
+ * - `fetchPage`, one page at a time with a cursor, and `fetchUnreadCount`
  * - `updateMessageState` for one message, and for every message that matches an [InboxFilter]
  * - `changes`, collected before the first fetch so a change in between is not missed
  * - `trackMessageClick`, kept separate from message state
@@ -37,7 +37,8 @@ class InboxViewModel : ViewModel() {
 
     /**
      * @property unreadCount Unread, unarchived messages, which is what an inbox badge shows
-     * @property pages Every page loaded for the current filters, newest first
+     * @property pages The pages loaded so far for the current filters, newest first
+     * @property nextCursor Where the next page starts, or null on the last page
      * @property pageSize Messages per page, kept small so a few pushes span several pages
      * @property notice The outcome of the latest state change or click, or null
      * @property error Why the latest read failed, or null
@@ -45,6 +46,7 @@ class InboxViewModel : ViewModel() {
     data class State(
         val unreadCount: Int? = null,
         val pages: List<List<InboxMessage>> = emptyList(),
+        val nextCursor: InboxCursor? = null,
         val readFilter: InboxReadFilter = InboxReadFilter.ALL,
         val archiveFilter: InboxArchiveFilter = InboxArchiveFilter.ACTIVE,
         val pageSize: Int = DEFAULT_PAGE_SIZE,
@@ -92,7 +94,7 @@ class InboxViewModel : ViewModel() {
     }
 
     /**
-     * Reads the unread count and every page again. Also called when the app returns to the
+     * Reads the unread count and the first page again. Also called when the app returns to the
      * foreground, since pushes are captured while it is in the background.
      */
     fun reload(refreshing: Boolean = false) {
@@ -102,8 +104,7 @@ class InboxViewModel : ViewModel() {
             val current = _state.value
             val result = try {
                 val count = Klaviyo.mobileInbox.fetchUnreadCount()
-                val pages = fetchAllPages(current)
-                Result.success(count to pages)
+                Result.success(count to fetchPage(current, cursor = null))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -112,10 +113,11 @@ class InboxViewModel : ViewModel() {
             if (request != latestRead) return@launch
             _state.update { state ->
                 result.fold(
-                    onSuccess = { (count, pages) ->
+                    onSuccess = { (count, page) ->
                         state.copy(
                             unreadCount = count,
-                            pages = pages,
+                            pages = listOf(page.messages),
+                            nextCursor = page.nextCursor,
                             error = null,
                             isRefreshing = false
                         )
@@ -127,26 +129,49 @@ class InboxViewModel : ViewModel() {
     }
 
     /**
-     * Walks `nextCursor` until the last page. Every page is fetched with the same filters, since a
-     * cursor only continues the query it came from.
+     * Reads the page after the ones loaded, from the cursor the last page returned. Like any read, it
+     * supersedes a read still in flight.
      */
-    private suspend fun fetchAllPages(state: State): List<List<InboxMessage>> {
-        val pages = mutableListOf<List<InboxMessage>>()
-        var cursor: InboxCursor? = null
-        do {
-            check(pages.size < MAX_PAGES) { "The cursor did not end within $MAX_PAGES pages" }
-            val query = InboxQuery(
-                pageSize = state.pageSize,
-                cursor = cursor,
-                readFilter = state.readFilter,
-                archiveFilter = state.archiveFilter
-            )
-            val page = Klaviyo.mobileInbox.fetchPage(query)
-            pages.add(page.messages)
-            cursor = page.nextCursor
-        } while (cursor != null)
-        return pages
+    fun loadMore() {
+        val current = _state.value
+        val cursor = current.nextCursor ?: return
+        val request = ++latestRead
+        viewModelScope.launch {
+            val result = try {
+                Result.success(fetchPage(current, cursor))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            if (request != latestRead) return@launch
+            _state.update { state ->
+                result.fold(
+                    onSuccess = { page ->
+                        state.copy(
+                            pages = state.pages + listOf(page.messages),
+                            nextCursor = page.nextCursor,
+                            error = null
+                        )
+                    },
+                    onFailure = { state.copy(error = describe(it)) }
+                )
+            }
+        }
     }
+
+    /**
+     * One page with the current filters. A cursor only continues the query it came from, so the same
+     * filters and page size go with it.
+     */
+    private suspend fun fetchPage(state: State, cursor: InboxCursor?) = Klaviyo.mobileInbox.fetchPage(
+        InboxQuery(
+            pageSize = state.pageSize,
+            cursor = cursor,
+            readFilter = state.readFilter,
+            archiveFilter = state.archiveFilter
+        )
+    )
 
     /** Applies [change] to one message. Read and archived are independent */
     fun updateState(message: InboxMessage, change: InboxStateChange) = run {
@@ -183,7 +208,8 @@ class InboxViewModel : ViewModel() {
 
     /** Removes the current company's messages from this device, without resetting the profile */
     fun clearAll() = run {
-        "Removed ${Klaviyo.mobileInbox.clearAll()} message(s)"
+        val clearedMessageCount = Klaviyo.mobileInbox.clearAll()
+        "Removed $clearedMessageCount message(s)"
     }
 
     /**
@@ -226,6 +252,5 @@ class InboxViewModel : ViewModel() {
 
     companion object {
         const val DEFAULT_PAGE_SIZE = 20
-        private const val MAX_PAGES = 100
     }
 }

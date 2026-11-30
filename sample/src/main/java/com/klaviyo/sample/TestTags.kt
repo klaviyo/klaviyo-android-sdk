@@ -61,6 +61,7 @@ object InboxTestTags {
     const val BTN_MARK_ALL_READ = "inbox_mark_all_read_button"
     const val BTN_UNARCHIVE_ALL = "inbox_unarchive_all_button"
     const val BTN_CLEAR_ALL = "inbox_clear_all_button"
+    const val BTN_LOAD_MORE = "inbox_load_more_button"
     const val BTN_DEVELOPER = "inbox_developer_button"
     const val MORE_MENU = "inbox_more_menu"
     const val DETAIL = "inbox_detail_screen"

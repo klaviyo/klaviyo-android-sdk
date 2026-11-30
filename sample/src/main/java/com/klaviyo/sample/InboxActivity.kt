@@ -261,6 +261,18 @@ private fun InboxScreen(viewModel: InboxViewModel, onBack: () -> Unit) {
                         )
                         HorizontalDivider()
                     }
+                    if (state.nextCursor != null) {
+                        item {
+                            TextButton(
+                                onClick = viewModel::loadMore,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics { testTag = InboxTestTags.BTN_LOAD_MORE }
+                            ) {
+                                Text("Load more")
+                            }
+                        }
+                    }
                 }
                 if (messages.isEmpty() && state.error == null && !state.isRefreshing) {
                     EmptyState(mailbox)
