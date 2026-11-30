@@ -20,6 +20,8 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -143,6 +145,23 @@ internal class InboxInitProviderTest : BaseTest() {
         assertSame(repository, Registry.getOrNull<InboxRepository>())
         assertTrue(dataSource.messages.isEmpty())
         assertEquals(listOf("clearAll"), dataSource.calls)
+    }
+
+    @Test
+    fun `the inbox emits changes once per real company ID change`() = runTest(dispatcher) {
+        provider().onCreate()
+        var emissions = 0
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
+            Registry.get<InboxRepository>().changes.collect { emissions++ }
+        }
+
+        initializeAnalytics()
+        assertEquals(1, emissions) // first initialize sets the key from nothing
+        Klaviyo.initialize(API_KEY, mockContext)
+        assertEquals(1, emissions) // same key again
+        Klaviyo.initialize("other-company", mockContext)
+        assertEquals(2, emissions)
+        job.cancel()
     }
 
     @Test

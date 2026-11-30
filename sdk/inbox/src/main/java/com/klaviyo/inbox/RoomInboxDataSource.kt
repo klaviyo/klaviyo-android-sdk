@@ -2,6 +2,7 @@ package com.klaviyo.inbox
 
 import android.content.Context
 import androidx.room.Room
+import com.klaviyo.analytics.state.StateChange
 import com.klaviyo.core.Registry
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,15 @@ internal class RoomInboxDataSource(
     )
 
     override val changes: Flow<Unit> = changeSignal.asSharedFlow()
+
+    /**
+     * Emits [changes] when the company ID changes, so a host that shows the inbox fetches again.
+     * The key's first value counts too, since a host may have shown an empty inbox before it.
+     * State only reports a real change of value, so setting the same key again does not emit.
+     */
+    fun onStateChange(change: StateChange) {
+        if (change is StateChange.ApiKey) changeSignal.tryEmit(Unit)
+    }
 
     private val appContext by lazy { contextProvider().applicationContext }
 
