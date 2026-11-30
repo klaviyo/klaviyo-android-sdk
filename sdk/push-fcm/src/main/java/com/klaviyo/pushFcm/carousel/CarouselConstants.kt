@@ -95,6 +95,17 @@ internal object CarouselConstants {
     const val MAX_CAROUSEL_CARDS = 5
 
     /**
+     * Total time allowed for a carousel's card images, in milliseconds: every card downloads and
+     * decodes in parallel under this one deadline, and cards not ready by then are left out.
+     *
+     * FCM gives `onMessageReceived` about 10 seconds before the process may be killed. 6 seconds
+     * covers five full-size downloads in parallel on a slow connection and leaves about 4 seconds
+     * for process start-up, building the notification and posting it. The same deadline bounds the
+     * carousel receiver's cache-miss download, well inside its `goAsync` window.
+     */
+    const val CAROUSEL_DOWNLOAD_BUDGET_MS = 6_000
+
+    /**
      * Request-code offset for a carousel notification's previous-card arrow. Added to the
      * notification's request-code base, like the action-button offsets, so each PendingIntent's
      * request code is unique. Deliberately clear of the body (`base`) and buttons (`base + 1..3`).

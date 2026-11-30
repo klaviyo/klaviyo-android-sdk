@@ -86,7 +86,7 @@ class KlaviyoNotification(private val message: RemoteMessage) {
 
         /**
          * How long to wait for a rich-push image download before displaying without it.
-         * Shared with `CarouselImageLoader`, which caps its parallel card downloads the same way.
+         * Carousel cards use their own shared budget, `CarouselConstants.CAROUSEL_DOWNLOAD_BUDGET_MS`.
          */
         internal const val DOWNLOAD_TIMEOUT_MS = 5_000
         private const val ACTION_REQUEST_CODE_OFFSET = 1
@@ -156,7 +156,20 @@ class KlaviyoNotification(private val message: RemoteMessage) {
         // that reuses the tag gets a new one. The carousel being replaced keeps its own index and
         // images until this one is posted, so its arrows still work during the download.
         val notificationUid = UUID.randomUUID().toString()
-        CarouselImageLoader.loadAll(notificationUid, cards)
+        val loaded = CarouselImageLoader.loadAll(notificationUid, cards)
+        if (loaded.size < CarouselConstants.MIN_CAROUSEL_CARDS) {
+            // Too few images to page through: show the standard title, body and buttons instead,
+            // like an older SDK would. The carousel under this tag, if any, keeps its state until
+            // pruned, the same as when a standard push replaces it.
+            Registry.log.warning(
+                "Only ${loaded.size} of ${cards.size} carousel card images loaded; " +
+                    "showing a standard notification"
+            )
+            CarouselImageLoader.evict(notificationUid)
+            val fallback = buildNotification(context, notificationTag, standardOnly = true)
+            post(context, notificationTag, fallback)
+            return true
+        }
         val notification = buildNotification(
             context,
             notificationTag,
@@ -211,6 +224,8 @@ class KlaviyoNotification(private val message: RemoteMessage) {
      * @param isCarouselRepost True only when the carousel receiver re-posts after an arrow tap.
      *  A re-post updates the notification silently; a first post, including a re-send that reuses
      *  `notification_tag`, alerts like any other push.
+     * @param standardOnly True to build the standard notification even for a carousel push, used
+     *  when too few card images loaded to show a carousel.
      * @return [Notification.Builder] to display
      */
     internal fun buildNotification(
@@ -221,7 +236,8 @@ class KlaviyoNotification(private val message: RemoteMessage) {
         carouselIndex: Int = 0,
         carouselSender: String? = null,
         carouselPostedAt: Long? = null,
-        isCarouselRepost: Boolean = false
+        isCarouselRepost: Boolean = false,
+        standardOnly: Boolean = false
     ): NotificationCompat.Builder {
         // null means "generate"; resolved here rather than in a default expression so a mocked
         // Registry.clock is never touched while a caller (or test) records the call.
@@ -238,7 +254,7 @@ class KlaviyoNotification(private val message: RemoteMessage) {
             KlaviyoPushService.METADATA_AUTOMATIC_PUSH_OPEN_TRACKING,
             false
         )
-        val cards = message.carouselCards
+        val cards = message.carouselCards.takeUnless { standardOnly }
         val builder = NotificationCompat.Builder(context, message.channel_id)
             .setSmallIcon(message.getSmallIcon(context))
             .also { message.getColor(context)?.let { color -> it.setColor(color) } }
