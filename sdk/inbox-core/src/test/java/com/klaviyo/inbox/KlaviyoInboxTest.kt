@@ -151,6 +151,34 @@ class KlaviyoInboxTest : BaseTest() {
     }
 
     @Test
+    fun `a click by ID keeps the properties it was called with when the caller changes its map`() {
+        val cleared = hashMapOf<String, Serializable?>("screen" to "inbox")
+        val replaced = hashMapOf<String, Serializable?>("screen" to "home")
+        var deliveries = 0
+
+        SwitchableDispatcher.queue = ArrayDeque()
+        try {
+            KlaviyoInbox.trackMessageClick("tm-1", null, cleared) { deliveries++ }
+            KlaviyoInbox.trackMessageClick("tm-2", null, replaced) { deliveries++ }
+            cleared.clear()
+            replaced["screen"] = "unintended"
+            assertEquals(0, deliveries)
+            SwitchableDispatcher.runQueued()
+        } finally {
+            SwitchableDispatcher.queue = null
+        }
+
+        assertEquals(
+            listOf(
+                Triple("tm-1", null as String?, mapOf<String, Serializable?>("screen" to "inbox")),
+                Triple("tm-2", null as String?, mapOf<String, Serializable?>("screen" to "home"))
+            ),
+            inbox.idClicks
+        )
+        assertEquals(2, deliveries)
+    }
+
+    @Test
     fun `the Java entry point throws when the inbox module is absent for a click`() {
         inbox.unregister()
         val message = InboxMessage(
