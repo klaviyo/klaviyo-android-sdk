@@ -96,10 +96,13 @@ class InboxViewModel : ViewModel() {
     /**
      * Reads the unread count and the first page again. Also called when the app returns to the
      * foreground, since pushes are captured while it is in the background.
+     *
+     * The cursor goes first: it belongs to the filters that issued it, so [loadMore] must not use it
+     * while this read is deciding what the current filters' first page is.
      */
     fun reload(refreshing: Boolean = false) {
         val request = ++latestRead
-        if (refreshing) _state.update { it.copy(isRefreshing = true) }
+        _state.update { it.copy(nextCursor = null, isRefreshing = refreshing || it.isRefreshing) }
         viewModelScope.launch {
             val current = _state.value
             val result = try {
