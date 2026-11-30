@@ -141,3 +141,25 @@ The map view requires a Google Maps API key. To enable it:
 3. Rebuild and run the sample app
 
 Without a valid API key, the map will not render, but the rest of the location/geofencing functionality will still work.
+
+## Mobile Inbox
+
+The sample includes the optional `inbox` module (see `sample/build.gradle.kts`), so delivered Klaviyo
+pushes are captured into the on-device inbox from app launch. There is no register call and no
+manifest change.
+
+The **Mobile Inbox** section of the main screen opens a validation screen. It is a developer tool for
+exercising the SDK's Inbox API, not a customer inbox UI, and it never opens a message's destination.
+It shows:
+
+- The unread count and every page for the current read and archive filters, with an adjustable page
+  size so a few pushes span several pages
+- Per-message read and archive buttons, named for the change a tap makes
+- Bulk actions: **Archive all**, **Read all**, **Unarchive all** and **Clear all**
+- A **Tap** button that records a click without changing the message's state
+- A change-signal counter, and a refresh when the app returns to the foreground
+
+To try it, initialize the sample with a public API key, grant notification permission, send a push from
+Klaviyo, then open the screen. Capture is skipped while notifications are disabled, and a push without a
+valid send timestamp is not captured. See [`InboxViewModel`](./src/main/java/com/klaviyo/sample/InboxViewModel.kt)
+for the calls, and the main README's [Mobile Inbox](../README.md#mobile-inbox) section.
