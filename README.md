@@ -1312,12 +1312,21 @@ Add the `inbox` module to your dependencies (see [Installation](#installation)).
 there is no register call and no manifest change. The module starts capturing delivered Klaviyo pushes at app
 launch, and capture does not wait for `Klaviyo.initialize`.
 
-Capture relies on the Klaviyo push setup described in [Push Notifications](#push-notifications):
-- If you use your own push service, it must subclass `KlaviyoPushService` and call `super.onMessageReceived`
-  (see [Advanced Setup](#advanced-setup)). A service that extends `FirebaseMessagingService` directly and
-  displays the notification itself is not observed, so those pushes are not captured.
-- Pushes are skipped while the user has notifications disabled for your app.
-- A push without a valid send timestamp in its tracking data is not captured.
+Capture runs when the SDK receives a Klaviyo push, before the notification is displayed, so it works with both the
+default `KlaviyoPushService` and a host-owned service (see [Advanced Setup](#advanced-setup)):
+- If your service subclasses `KlaviyoPushService` and calls `super.onMessageReceived`, or calls
+  `KlaviyoNotification(message).displayNotification(context)`, pushes are captured, and each push is captured once.
+- If you display Klaviyo notifications entirely yourself without either call, nothing reaches the SDK and the
+  push is not captured.
+
+Capture is best-effort. A push is not captured when:
+- Notifications are disabled for your app (Android 13+ `POST_NOTIFICATIONS` denied, or turned off in settings).
+  The notification may still arrive as a data message, but it is not added to the inbox, so the inbox can be
+  missing messages the user never saw.
+- The push has no valid send timestamp in its tracking data.
+- The store write takes longer than one second. Display continues and the write finishes in the background.
+
+The module ships its own consumer ProGuard/R8 rules, so no additional rules are needed.
 
 Reads and state changes cover the company the SDK was initialized with, so they return empty results until
 `Klaviyo.initialize` has run.
