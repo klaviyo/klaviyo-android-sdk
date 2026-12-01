@@ -1337,7 +1337,8 @@ Reads and state changes cover the company the SDK was initialized with, so they 
 ### Fetching Messages
 `Klaviyo.mobileInbox.fetchPage` returns one page of messages, newest first. By default a page holds unarchived
 messages, read or unread. Use `InboxQuery` to set the page size (1-100, default 20) or filter by read and
-archived state, and pass `nextCursor` from one page into the next query to keep paging.
+archived state, and pass `nextCursor` from one page into the next query to keep paging. Keep the same `read` and
+`archive` filters on every page of a walk: a cursor used with different filters throws `InboxException.InvalidCursor`.
 Kotlin calls are `suspend` functions that are safe to call from the main thread, and failures throw
 `InboxException`. `fetchUnreadCount` returns the count of unread, unarchived messages, which is what an inbox badge might show.
 
@@ -1403,7 +1404,7 @@ Read and archived state are independent, and are stored on the device only. Use 
    // Mark every unread message as read
    inbox.updateMessageState(
        InboxStateChange.MARK_READ,
-       InboxFilter.where(InboxReadFilter.UNREAD, InboxArchiveFilter.ACTIVE)
+       InboxFilter.where(InboxReadFilter.UNREAD, InboxArchiveFilter.ALL)
    )
    ```
 </details>
