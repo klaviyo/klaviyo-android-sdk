@@ -53,6 +53,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Mobile Inbox validation screen, opened from the "Mobile Inbox" section -->
+        <activity
+                android:name=".InboxActivity"
+                android:exported="false"
+                android:theme="@style/Theme.KlaviyoAndroidSdk"/>
+
         <!--
             Sample App Only: the destination this app navigates to for a deep link. Declared with the
             default task affinity so it stacks on top of SampleActivity in the same task, which is
