@@ -78,6 +78,26 @@ object KlaviyoInbox {
     ) = Klaviyo.mobileInbox.trackMessageClick(message, action, properties)
 
     /**
+     * Delivers true when the click was queued. [properties] is copied before this returns, so the
+     * caller may reuse its map.
+     *
+     * @see MobileInbox.trackMessageClick
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun trackMessageClick(
+        messageId: String,
+        actionId: String? = null,
+        properties: Map<String, Serializable?> = emptyMap(),
+        callback: InboxUpdateCallback
+    ) {
+        // The call runs later on the SDK dispatcher, so keep the properties as they are now, not
+        // as a Java caller may have changed its map by then
+        val snapshot = properties.toMap()
+        deliver(callback::onResult) { it.trackMessageClick(messageId, actionId, snapshot) }
+    }
+
+    /**
      * Delivers how many messages changed.
      *
      * @see MobileInbox.updateMessageState
