@@ -64,7 +64,8 @@ internal object InboxPushFixtures {
         ),
         "notification_tag" to "sale-tag",
         "sound" to "default",
-        "notification_count" to "3"
+        "notification_count" to "3",
+        "send_to_inbox" to "true"
     )
 
     fun remoteMessage(
