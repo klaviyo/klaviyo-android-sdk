@@ -5,6 +5,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.messaging.RemoteMessage
 import com.klaviyo.core.Registry
 import com.klaviyo.core.safeLaunch
+import com.klaviyo.inbox.InboxPushNormalizer.sendsToInbox
 import com.klaviyo.inbox.InboxPushNormalizer.toInboxMessageEntity
 import com.klaviyo.pushFcm.KlaviyoNotificationObserver
 import java.util.concurrent.CountDownLatch
@@ -40,6 +41,13 @@ internal class InboxCaptureObserver(private val context: Context) : KlaviyoNotif
 
     override fun onNotification(message: RemoteMessage) {
         try {
+            if (!message.sendsToInbox) {
+                Registry.log.verbose(
+                    "Push does not set send_to_inbox; not captured to Mobile Inbox"
+                )
+                return
+            }
+
             if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
 
             val entity = message.toInboxMessageEntity(
