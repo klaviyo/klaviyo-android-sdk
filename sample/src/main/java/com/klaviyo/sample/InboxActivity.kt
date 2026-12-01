@@ -52,6 +52,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -366,11 +367,14 @@ private fun SwipeableRow(
     onToggleRead: () -> Unit,
     onToggleArchive: () -> Unit
 ) {
+    // The swipe state keeps the first lambda it is given, so read the latest callbacks through these
+    val currentToggleRead by rememberUpdatedState(onToggleRead)
+    val currentToggleArchive by rememberUpdatedState(onToggleArchive)
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> onToggleRead()
-                SwipeToDismissBoxValue.EndToStart -> onToggleArchive()
+                SwipeToDismissBoxValue.StartToEnd -> currentToggleRead()
+                SwipeToDismissBoxValue.EndToStart -> currentToggleArchive()
                 SwipeToDismissBoxValue.Settled -> Unit
             }
             // Never settle on the swiped side: the list reloads from the SDK instead
