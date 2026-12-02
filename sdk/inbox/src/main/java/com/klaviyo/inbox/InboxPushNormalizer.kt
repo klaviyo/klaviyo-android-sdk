@@ -29,14 +29,6 @@ internal object InboxPushNormalizer {
     private const val COMPANY_ID_KEY = "c"
     private const val PUSH_TOKEN_KEY = "pt"
     private const val TIMESTAMP_KEY = "timestamp"
-    private const val SEND_TO_INBOX_KEY = "send_to_inbox"
-
-    /**
-     * @return True only when the payload has a `send_to_inbox` of `true`. Absent, `false` or
-     *  unreadable values do not opt in to the inbox.
-     */
-    val RemoteMessage.sendsToInbox: Boolean
-        get() = data[SEND_TO_INBOX_KEY]?.trim().equals("true", ignoreCase = true)
 
     /**
      * @return The entity, or null when the message isn't a Klaviyo notification or its tracking

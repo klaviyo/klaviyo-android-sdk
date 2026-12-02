@@ -129,30 +129,6 @@ internal class InboxCaptureObserverTest : BaseTest() {
     }
 
     @Test
-    fun `a push without send_to_inbox is skipped`() {
-        capture(remoteMessage(canonicalPayload().apply { remove("send_to_inbox") }))
-
-        assertTrue(repository.results.isEmpty())
-        verify(exactly = 0) { spyLog.error(any(), any<Throwable>()) }
-    }
-
-    @Test
-    fun `a push with send_to_inbox other than true is skipped`() {
-        listOf("false", "0", "", "yes", "null").forEach { value ->
-            capture(remoteMessage(canonicalPayload().apply { put("send_to_inbox", value) }))
-        }
-
-        assertTrue(repository.results.isEmpty())
-    }
-
-    @Test
-    fun `send_to_inbox true is captured regardless of case and whitespace`() {
-        capture(remoteMessage(canonicalPayload().apply { put("send_to_inbox", " TRUE ") }))
-
-        assertEquals(1, repository.records.size)
-    }
-
-    @Test
     fun `a push is captured under the company in its payload`() {
         capture()
 
