@@ -297,6 +297,8 @@ To start a _new_ profile (e.g. if a user logs out), either call `Klaviyo.resetPr
 to clear the currently tracked profile identifiers, or use `Klaviyo.setProfile(profile)`
 to overwrite it with a new profile object.
 
+If your app provides JWTs for personalized In-App Forms, resetting or replacing the profile invalidates the cached JWT. The SDK requests a fresh token when needed for an identified profile.
+
 <details open>
    <summary>Kotlin</summary>
 
