@@ -72,8 +72,6 @@ private object UiConstants {
     const val FORMS_SECTION = "In-App Forms"
     const val PUSH_SECTION = "Push Notifications"
     const val LOCATION_SECTION = "Location & Geofencing"
-    const val INBOX_SECTION = "Mobile Inbox"
-    const val OPEN_INBOX = "Open Inbox validation"
 
     // Labels
     const val EXTERNAL_ID_LABEL = "External ID"
@@ -541,19 +539,6 @@ private fun SampleViewContent(
                 onUnregisterFromGeofencing = unregisterFromGeofencing,
                 onRefreshGeofences = refreshGeofences
             )
-        }
-
-        ViewRow { HorizontalDivider(Modifier, DividerDefaults.Thickness, DividerDefaults.color) }
-
-        // SETUP NOTE: Mobile Inbox has no registration. The `inbox` module is on the classpath, so pushes
-        // are captured already. This only opens a screen that reads them back.
-        SectionHeader(UiConstants.INBOX_SECTION)
-        val inboxContext = LocalContext.current
-        ViewRow {
-            OutlinedButton(
-                onClick = { inboxContext.startActivity(InboxActivity.intent(inboxContext)) },
-                modifier = Modifier.semantics { testTag = InboxTestTags.BTN_OPEN }
-            ) { Text(UiConstants.OPEN_INBOX) }
         }
     }
 }
