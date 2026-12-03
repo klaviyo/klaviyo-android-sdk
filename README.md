@@ -1311,7 +1311,7 @@ state. The SDK does not provide inbox UI, and it does not open a message's desti
 ### Setup
 Add the `inbox` module to your dependencies (see [Installation](#installation)). There is no register call and no
 manifest change. The module starts capturing delivered Klaviyo pushes at app launch, and capture does not wait for
-`Klaviyo.initialize`. A push is captured only when its payload sets `send_to_inbox` to `true`.
+`Klaviyo.initialize`. A push is captured only when its payload sets `send_to_inbox` to `true` or `1`.
 
 Capture runs when the SDK receives a Klaviyo push, before the notification is displayed, so it works with the
 default `KlaviyoPushService` and with a host-owned service (see [Advanced Setup](#advanced-setup)) that subclasses
@@ -1323,7 +1323,7 @@ For a runnable reference, see the sample app's [Mobile Inbox screen](sample/src/
 and its [view model](sample/src/main/java/com/klaviyo/sample/InboxViewModel.kt).
 
 > ⚠️ **Important**: Capture is best-effort. A push is not captured when:
-> - The payload does not set `send_to_inbox` to `true` (a missing or `false` value opts the push out of the inbox).
+> - The payload does not set `send_to_inbox` to `true` or `1` (a missing, `false` or `0` value opts the push out of the inbox).
 > - Notifications are disabled for your app (Android 13+ `POST_NOTIFICATIONS` denied, or turned off in settings).
 >   The push can still arrive as a data message, but it is not added to the inbox, so the inbox can be missing
 >   messages the user never saw.
