@@ -22,8 +22,8 @@ android {
 dependencies {
     implementation(project(":sdk:core"))
     implementation(project(":sdk:analytics"))
-    api(platform(Firebase.bom))
-    api(Firebase.cloudMessaging)
+    implementation(platform(Firebase.bom))
+    implementation(Firebase.cloudMessaging)
     testImplementation(project(":sdk:fixtures"))
 }
 

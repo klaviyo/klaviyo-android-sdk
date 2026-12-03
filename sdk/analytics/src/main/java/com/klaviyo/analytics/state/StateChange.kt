@@ -37,13 +37,10 @@ sealed interface StateChange {
     }
 
     /**
-     * Emitted after an explicit reset or a profile replacement.
-     *
-     * @property explicit True when emitted by `State.reset()`, false for a replacement.
+     * Emitted on profile reset
      */
-    data class ProfileReset @JvmOverloads constructor(
-        override val oldValue: ImmutableProfile,
-        val explicit: Boolean = false
+    data class ProfileReset(
+        override val oldValue: ImmutableProfile
     ) : StateChange {
         override val key: Keyword? = null
     }

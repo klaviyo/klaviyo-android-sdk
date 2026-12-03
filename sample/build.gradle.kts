@@ -137,10 +137,6 @@ dependencies {
     implementation(project(path = ":sdk:push-fcm"))
     implementation(project(path = ":sdk:location"))
 
-    // Optional: Mobile Inbox. Adding this module is all it takes to start capturing delivered
-    // Klaviyo pushes into the on-device inbox. There is no register call or manifest change.
-    implementation(project(path = ":sdk:inbox"))
-
     // Note: Developers need not import the core package.
     //  This is included in the sample app only to demonstrate some inner workings of the SDK
     implementation(project(path = ":sdk:core"))

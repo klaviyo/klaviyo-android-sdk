@@ -40,37 +40,3 @@ object LocationTestTags {
     const val BTN_TOGGLE_MAP_EXPAND = "btn_toggle_map_expand"
     const val BTN_REFRESH_GEOFENCES = "btn_refresh_geofences"
 }
-
-/**
- * Names match the Android test app and React Native example app, so one automation pass can
- * target all of them.
- */
-object InboxTestTags {
-    const val BTN_OPEN = "inbox_home_entry_button"
-    const val SCREEN = "inbox_screen"
-    const val UNREAD_BADGE = "inbox_unread_badge"
-    const val SUMMARY = "inbox_pages_result"
-    const val CHANGE_SIGNAL_COUNT = "inbox_change_signal_count_text"
-    const val STATE_NOTICE = "inbox_state_notice"
-    const val ERROR = "inbox_error_label"
-    const val EMPTY = "inbox_empty_label"
-    const val PAGE_SIZE_VALUE = "inbox_page_size_value"
-    const val PAGE_SIZE_DECREASE = "inbox_page_size_decrease_button"
-    const val PAGE_SIZE_INCREASE = "inbox_page_size_increase_button"
-    const val BTN_ARCHIVE_ALL = "inbox_archive_all_button"
-    const val BTN_MARK_ALL_READ = "inbox_mark_all_read_button"
-    const val BTN_UNARCHIVE_ALL = "inbox_unarchive_all_button"
-    const val BTN_CLEAR_ALL = "inbox_clear_all_button"
-    const val BTN_LOAD_MORE = "inbox_load_more_button"
-    const val BTN_DEVELOPER = "inbox_developer_button"
-    const val MORE_MENU = "inbox_more_menu"
-    const val DETAIL = "inbox_detail_screen"
-    const val BTN_BACK = "inbox_back_button"
-    const val BTN_DETAIL_ARCHIVE = "inbox_detail_archive_button"
-
-    fun mailbox(name: String) = "inbox_mailbox_$name"
-    fun action(id: String) = "inbox_action_$id"
-    fun message(id: String) = "inbox_message_$id"
-    fun readToggle(id: String) = "inbox_read_toggle_$id"
-    fun archiveToggle(id: String) = "inbox_archive_toggle_$id"
-}

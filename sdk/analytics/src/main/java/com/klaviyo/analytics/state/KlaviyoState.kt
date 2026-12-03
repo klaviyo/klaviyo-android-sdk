@@ -147,7 +147,7 @@ internal class KlaviyoState : State {
             _anonymousId.reset()
             _attributes.replace(profile.attributes)
         } finally {
-            broadcastChange(StateChange.ProfileReset(oldProfile, explicit = false))
+            broadcastChange(StateChange.ProfileReset(oldProfile))
         }
 
         Registry.log.verbose("Replaced internal user state")
@@ -213,7 +213,7 @@ internal class KlaviyoState : State {
         _anonymousId.reset()
         _attributes.reset()
 
-        broadcastChange(StateChange.ProfileReset(oldProfile, explicit = true))
+        broadcastChange(StateChange.ProfileReset(oldProfile))
         Registry.log.verbose("Reset internal user state")
     }
 
@@ -288,7 +288,6 @@ internal class KlaviyoState : State {
      * @param change - the state change to broadcast
      */
     private fun broadcastChange(change: StateChange) {
-        Registry.getOrNull<StateChangeObservers>()?.dispatch(change)
         stateChangeObservers.forEach { it(change) }
     }
 
