@@ -49,6 +49,9 @@ internal class InboxCaptureObserverTest : BaseTest() {
 
         override suspend fun fetchPage(query: InboxQuery): InboxPage = error("not used by capture")
 
+        override suspend fun fetchMessage(messageId: String): InboxMessage? =
+            error("not used by capture")
+
         override suspend fun fetchUnreadCount(): Int = error("not used by capture")
 
         override suspend fun updateMessageState(
@@ -123,6 +126,30 @@ internal class InboxCaptureObserverTest : BaseTest() {
         val record = repository.records[TRANSMISSION_ID]
         assertEquals("Sale today", record?.title)
         assertEquals(TIME, record?.receivedAt)
+    }
+
+    @Test
+    fun `a push without send_to_inbox is skipped`() {
+        capture(remoteMessage(canonicalPayload().apply { remove("send_to_inbox") }))
+
+        assertTrue(repository.results.isEmpty())
+        verify(exactly = 0) { spyLog.error(any(), any<Throwable>()) }
+    }
+
+    @Test
+    fun `a push with send_to_inbox other than true is skipped`() {
+        listOf("false", "0", "", "yes", "null").forEach { value ->
+            capture(remoteMessage(canonicalPayload().apply { put("send_to_inbox", value) }))
+        }
+
+        assertTrue(repository.results.isEmpty())
+    }
+
+    @Test
+    fun `send_to_inbox true is captured regardless of case and whitespace`() {
+        capture(remoteMessage(canonicalPayload().apply { put("send_to_inbox", " TRUE ") }))
+
+        assertEquals(1, repository.records.size)
     }
 
     @Test
