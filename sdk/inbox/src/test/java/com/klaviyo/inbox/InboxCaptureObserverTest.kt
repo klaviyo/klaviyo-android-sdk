@@ -138,7 +138,7 @@ internal class InboxCaptureObserverTest : BaseTest() {
 
     @Test
     fun `a push with send_to_inbox other than true is skipped`() {
-        listOf("false", "0", "", "yes", "null").forEach { value ->
+        listOf("false", "0", "2", "-1", "1.0", "", "yes", "null").forEach { value ->
             capture(remoteMessage(canonicalPayload().apply { put("send_to_inbox", value) }))
         }
 
@@ -150,6 +150,16 @@ internal class InboxCaptureObserverTest : BaseTest() {
         capture(remoteMessage(canonicalPayload().apply { put("send_to_inbox", " TRUE ") }))
 
         assertEquals(1, repository.records.size)
+    }
+
+    @Test
+    fun `send_to_inbox 1 is captured like true`() {
+        listOf("1", " 1 ").forEach { value ->
+            repository.records.clear()
+            capture(remoteMessage(canonicalPayload().apply { put("send_to_inbox", value) }))
+
+            assertEquals("value '$value'", 1, repository.records.size)
+        }
     }
 
     @Test
