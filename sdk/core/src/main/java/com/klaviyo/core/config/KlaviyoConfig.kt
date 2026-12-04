@@ -310,7 +310,8 @@ object KlaviyoConfig : Config {
                 R.string.klaviyo_sdk_version_override
             )
 
-            KlaviyoConfig.apiKey = apiKey
+            // A partial (keyless) build must never clear a key that is already set
+            if (apiKey.isNotEmpty()) KlaviyoConfig.apiKey = apiKey
             KlaviyoConfig.applicationContext = context
 
             KlaviyoConfig.debounceInterval = debounceInterval

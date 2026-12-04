@@ -18,6 +18,7 @@ import com.klaviyo.core.config.Clock
 import com.klaviyo.core.lifecycle.ActivityEvent
 import com.klaviyo.core.lifecycle.LifecycleMonitor
 import com.klaviyo.core.safeApply
+import com.klaviyo.core.safeCall
 import com.klaviyo.core.utils.takeIf
 
 internal class StateSideEffects(
@@ -108,7 +109,8 @@ internal class StateSideEffects(
         // Reset timer
         timer?.cancel()
         timer = Registry.clock.schedule(Registry.config.debounceInterval.toLong()) {
-            flushProfile()
+            // Timer thread has no other error boundary, an uncaught exception here would crash the host app
+            safeCall { flushProfile() }
         }
     }
 
