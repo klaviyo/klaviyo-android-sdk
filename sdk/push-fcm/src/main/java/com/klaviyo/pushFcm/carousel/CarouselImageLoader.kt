@@ -2,13 +2,17 @@ package com.klaviyo.pushFcm.carousel
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
+import android.os.Build
 import android.util.LruCache
 import androidx.core.graphics.scale
 import com.klaviyo.core.Registry
-import com.klaviyo.pushFcm.KlaviyoNotification
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.CarouselCard
+import com.klaviyo.pushFcm.carousel.CarouselConstants.CAROUSEL_DOWNLOAD_BUDGET_MS
 import com.klaviyo.pushFcm.carousel.CarouselConstants.MAX_CAROUSEL_CARDS
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.util.concurrent.ExecutionException
@@ -20,16 +24,20 @@ import kotlin.math.sqrt
 /**
  * Downloads and caches carousel card images.
  *
- * All cards of one carousel are downloaded in parallel at receipt and decoded to a bounded size,
- * so the notification can re-render a card on an arrow tap without another network round trip. The
- * cache is keyed by notification UID and the card's original [CarouselCard.position], and holds at
- * most [MAX_CACHED_CAROUSELS] carousels' worth of bitmaps. Keying by UID rather than tag means a
- * re-send that reuses `notification_tag` never shares, or is overwritten by, the images of the
- * carousel it replaces.
+ * All cards of one carousel are downloaded in parallel at receipt, under one shared
+ * [CAROUSEL_DOWNLOAD_BUDGET_MS] deadline, and each is downsampled while decoding, then
+ * center-cropped and scaled to the fixed [TARGET_WIDTH_PX]×[TARGET_HEIGHT_PX] card size
+ * (PUSH-1934, option C). Cached cards let the notification re-render a card on an arrow tap without
+ * another network round trip. The cache is keyed by notification UID and the card's original
+ * [CarouselCard.position], and holds at most [MAX_CACHED_CAROUSELS] carousels' worth of bitmaps.
+ * Keying by UID rather than tag means a re-send that reuses `notification_tag` never shares, or is
+ * overwritten by, the images of the carousel it replaces.
  *
- * Every decoded bitmap is hard-capped at [MAX_BITMAP_BYTES] (about 600 KiB, the worst case being
- * roughly 391×391 ARGB_8888), so one posted notification — which carries only the expanded view's
- * image — stays well under the binder transaction limit.
+ * Every decoded card is hard-capped at [MAX_BITMAP_BYTES] (420×210 ARGB_8888, about 345 KiB). Five
+ * cards plus the collapsed thumbnail total about 1.9 MB, under the 2,000,000-byte size at which
+ * Android starts warning about a notification's `RemoteViews` (it strips them at 5,000,000). One
+ * posted notification carries only the current card and the thumbnail, about 490 KiB, so it also
+ * stays well under the 1 MiB binder transaction limit.
  *
  * Only [Registry.log] is used here — no [Registry.config] or [Registry.dataStore] access, since
  * both throw before `Klaviyo.initialize` and this runs from FCM receipt and arrow taps alike. Card
@@ -37,25 +45,37 @@ import kotlin.math.sqrt
  */
 internal object CarouselImageLoader {
     /**
-     * Target card size in pixels, the provisional 2:1 card ratio. The sampler bounds the long edge
-     * to [TARGET_WIDTH_PX], and [MAX_BITMAP_BYTES] then caps whatever the power-of-two sample size
-     * leaves above budget. PUSH-1934 may change the ratio; PUSH-1939 replaces the decode with a
-     * center-crop.
+     * Card size in pixels, at the 2:1 card ratio (PUSH-1934). Every card is center-cropped to this
+     * ratio and scaled down to at most this size, so all cards display alike. 420×210 keeps
+     * [MAX_CAROUSEL_CARDS] cards and a thumbnail under [REMOTE_VIEWS_WARN_BYTES] with some
+     * headroom; the layout's `centerCrop` fills the image frame with it.
      */
-    private const val TARGET_WIDTH_PX = 512
-    private const val TARGET_HEIGHT_PX = 256
-
-    /**
-     * Hard ceiling on one decoded card's `byteCount`. `inSampleSize` is a power of two, so a
-     * near-square source can still land above the target rectangle; anything over this is scaled
-     * down after decode. ARGB_8888 is 4 bytes per pixel, so this is about 600 KiB.
-     */
-    private const val MAX_BITMAP_BYTES = 600 * 1024
+    internal const val TARGET_WIDTH_PX = 420
+    internal const val TARGET_HEIGHT_PX = 210
 
     /**
      * Bytes per pixel for the ARGB_8888 bitmaps `BitmapFactory` produces by default.
      */
     private const val BYTES_PER_PIXEL = 4
+
+    /**
+     * Hard ceiling on one decoded card's `byteCount`: the target size at ARGB_8888. A wider
+     * pixel format (RGBA_F16 is 8 bytes per pixel) is scaled down after decode to fit.
+     */
+    internal const val MAX_BITMAP_BYTES = TARGET_WIDTH_PX * TARGET_HEIGHT_PX * BYTES_PER_PIXEL
+
+    /**
+     * Most pixels a whole-image decode may hold, used only when an image's format has no region
+     * decoder: 2048×1024, 8 MiB at ARGB_8888, so five cards decoding in parallel stay near 40 MiB.
+     */
+    internal const val MAX_FULL_DECODE_PIXELS = 2048L * 1024
+
+    /**
+     * `config_notificationWarnRemoteViewSizeBytes` in the Android framework: the `RemoteViews` size
+     * at which a notification is logged as oversized. [MAX_CAROUSEL_CARDS] cards at
+     * [MAX_BITMAP_BYTES] plus one thumbnail stay under it.
+     */
+    internal const val REMOTE_VIEWS_WARN_BYTES = 2_000_000
 
     /**
      * Number of carousels kept in the cache at once. Two covers the just-shown carousel and one
@@ -67,7 +87,7 @@ internal object CarouselImageLoader {
      * Edge of the collapsed view's square thumbnail in pixels: 48dp at xxxhdpi is 192px, so this
      * stays sharp on every density while costing at most 144 KiB.
      */
-    private const val THUMBNAIL_PX = 192
+    internal const val THUMBNAIL_PX = 192
 
     /**
      * Cache budget in bytes: [MAX_CACHED_CAROUSELS] carousels of [MAX_CAROUSEL_CARDS] cards, each
@@ -79,10 +99,10 @@ internal object CarouselImageLoader {
 
     /**
      * Socket connect and read timeouts, split from the shared download budget so one card's
-     * worst case (connect then read) still fits inside [KlaviyoNotification.DOWNLOAD_TIMEOUT_MS].
+     * worst case (connect then read) still fits inside [CAROUSEL_DOWNLOAD_BUDGET_MS].
      */
-    private const val CONNECT_TIMEOUT_MS = KlaviyoNotification.DOWNLOAD_TIMEOUT_MS / 2
-    private const val READ_TIMEOUT_MS = KlaviyoNotification.DOWNLOAD_TIMEOUT_MS / 2
+    private const val CONNECT_TIMEOUT_MS = CAROUSEL_DOWNLOAD_BUDGET_MS / 2
+    private const val READ_TIMEOUT_MS = CAROUSEL_DOWNLOAD_BUDGET_MS / 2
 
     /**
      * Largest image body accepted, read one chunk at a time so a hostile or broken response cannot
@@ -106,13 +126,19 @@ internal object CarouselImageLoader {
         val thumbnail: Boolean = false
     )
 
+    /**
+     * A crop rectangle in pixels. Kept as plain values rather than `android.graphics.Rect`, so the
+     * crop math runs in JVM unit tests.
+     */
+    internal data class CropBox(val x: Int, val y: Int, val width: Int, val height: Int)
+
     private val cache = object : LruCache<CardKey, Bitmap>(CACHE_SIZE_BYTES) {
         override fun sizeOf(key: CardKey, value: Bitmap): Int = value.byteCount
     }
 
     /**
      * Download every card in [cards] that is not already cached, in parallel, waiting at most
-     * [KlaviyoNotification.DOWNLOAD_TIMEOUT_MS] in total. One card failing never discards another.
+     * [CAROUSEL_DOWNLOAD_BUDGET_MS] in total. One card failing never discards another.
      *
      * @param uid The notification UID identifying the carousel, used as the cache key.
      * @param cards The parsed cards of the carousel.
@@ -129,7 +155,7 @@ internal object CarouselImageLoader {
         }
 
         val executor = Executors.newFixedThreadPool(missing.size)
-        val deadline = System.currentTimeMillis() + KlaviyoNotification.DOWNLOAD_TIMEOUT_MS
+        val deadline = System.currentTimeMillis() + CAROUSEL_DOWNLOAD_BUDGET_MS
         val futures = missing.map { card ->
             card.position to executor.submit<Bitmap?> { download(card) }
         }
@@ -148,7 +174,7 @@ internal object CarouselImageLoader {
                 } catch (_: TimeoutException) {
                     Registry.log.warning(
                         "Carousel card $position image download timed out at " +
-                            "${KlaviyoNotification.DOWNLOAD_TIMEOUT_MS}ms; showing available cards"
+                            "${CAROUSEL_DOWNLOAD_BUDGET_MS}ms; showing available cards"
                     )
                 } catch (e: ExecutionException) {
                     // No throwable and no cause message: both can embed the card URL.
@@ -234,10 +260,12 @@ internal object CarouselImageLoader {
     }
 
     /**
-     * Compute the power-of-two [BitmapFactory.Options.inSampleSize] that brings the long edge of a
-     * [width]×[height] image to at most the larger of [reqWidth] and [reqHeight].
+     * Compute the largest power-of-two [BitmapFactory.Options.inSampleSize] that keeps a
+     * [width]×[height] region at least [reqWidth]×[reqHeight] after sampling, so the decode never
+     * holds more pixels than the crop needs and never drops below the target size.
      *
-     * @return 1 for images already within bounds, otherwise the smallest power of two that fits.
+     * @return 1 for regions already at or below the target, otherwise the largest power of two
+     *  that still covers it.
      */
     internal fun calculateInSampleSize(
         width: Int,
@@ -245,16 +273,61 @@ internal object CarouselImageLoader {
         reqWidth: Int,
         reqHeight: Int
     ): Int {
-        val targetLongEdge = maxOf(reqWidth, reqHeight)
-        val longEdge = maxOf(width, height)
-        if (targetLongEdge <= 0 || longEdge <= targetLongEdge) {
+        if (reqWidth <= 0 || reqHeight <= 0) {
             return 1
         }
         var sampleSize = 1
-        while (longEdge / sampleSize > targetLongEdge) {
+        while (width / (sampleSize * 2) >= reqWidth && height / (sampleSize * 2) >= reqHeight) {
             sampleSize *= 2
         }
         return sampleSize
+    }
+
+    /**
+     * The largest centered rectangle of a [width]×[height] image at the
+     * [ratioWidth]:[ratioHeight] ratio: the full height of a wider image, or the full width of a
+     * taller one. Never smaller than 1×1.
+     */
+    internal fun centerCropBox(width: Int, height: Int, ratioWidth: Int, ratioHeight: Int): CropBox {
+        // Compare width/height with ratioWidth/ratioHeight without division.
+        val wider = width.toLong() * ratioHeight > height.toLong() * ratioWidth
+        val cropWidth = if (wider) (height.toLong() * ratioWidth / ratioHeight).toInt() else width
+        val cropHeight = if (wider) height else (width.toLong() * ratioHeight / ratioWidth).toInt()
+        val boxWidth = cropWidth.coerceIn(1, width.coerceAtLeast(1))
+        val boxHeight = cropHeight.coerceIn(1, height.coerceAtLeast(1))
+        return CropBox(
+            x = ((width - boxWidth) / 2).coerceAtLeast(0),
+            y = ((height - boxHeight) / 2).coerceAtLeast(0),
+            width = boxWidth,
+            height = boxHeight
+        )
+    }
+
+    /**
+     * Center-crop [source] to the card ratio and scale it down to at most
+     * [TARGET_WIDTH_PX]×[TARGET_HEIGHT_PX]. A crop already within the target is kept at its own
+     * size rather than scaled up; the layout's `centerCrop` fills the frame either way. Recycles
+     * [source] and the intermediate crop once they are no longer the result.
+     */
+    internal fun cropToCard(source: Bitmap): Bitmap {
+        val box = centerCropBox(source.width, source.height, TARGET_WIDTH_PX, TARGET_HEIGHT_PX)
+        val cropped = if (box.width == source.width && box.height == source.height) {
+            source
+        } else {
+            Bitmap.createBitmap(source, box.x, box.y, box.width, box.height)
+        }
+        val result = if (cropped.width > TARGET_WIDTH_PX || cropped.height > TARGET_HEIGHT_PX) {
+            cropped.scale(TARGET_WIDTH_PX, TARGET_HEIGHT_PX)
+        } else {
+            cropped
+        }
+        if (cropped !== result && cropped !== source) {
+            cropped.recycle()
+        }
+        if (source !== result) {
+            source.recycle()
+        }
+        return result
     }
 
     /**
@@ -288,7 +361,7 @@ internal object CarouselImageLoader {
      * [MAX_DOWNLOAD_BYTES] cap.
      *
      * The per-read socket timeout alone does not bound a trickled response, so the loop also stops
-     * once [KlaviyoNotification.DOWNLOAD_TIMEOUT_MS] has elapsed since it started. Together with the
+     * once [CAROUSEL_DOWNLOAD_BUDGET_MS] has elapsed since it started. Together with the
      * connect timeout this keeps the receiver's cache-miss path inside the broadcast budget.
      *
      * @return The bytes, or null when the response is not a 2xx or the body exceeds the cap or the
@@ -299,7 +372,7 @@ internal object CarouselImageLoader {
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
         }
-        val deadline = System.currentTimeMillis() + KlaviyoNotification.DOWNLOAD_TIMEOUT_MS
+        val deadline = System.currentTimeMillis() + CAROUSEL_DOWNLOAD_BUDGET_MS
 
         try {
             // An error page (4xx/5xx) or an unfollowed redirect (http -> https) is not an image.
@@ -342,7 +415,7 @@ internal object CarouselImageLoader {
                 if (System.currentTimeMillis() > deadline) {
                     Registry.log.warning(
                         "Carousel card ${card.position} image download exceeded " +
-                            "${KlaviyoNotification.DOWNLOAD_TIMEOUT_MS}ms " +
+                            "${CAROUSEL_DOWNLOAD_BUDGET_MS}ms " +
                             "(scheme: ${card.imageUrl.protocol}); skipping image"
                     )
                     return null
@@ -354,8 +427,12 @@ internal object CarouselImageLoader {
     }
 
     /**
-     * Decode card bytes at a bounded sample size, then scale down further if the result still
-     * exceeds [MAX_BITMAP_BYTES].
+     * Decode a card's center crop at the largest power-of-two sample size that still covers the
+     * card size, then scale to the card size and cap at [MAX_BITMAP_BYTES].
+     *
+     * Only the crop region is decoded ([decodeRegion]), so an extreme aspect ratio (say 600×30000)
+     * never allocates the pixels the crop throws away. A format without region support falls back
+     * to [decodeWhole], which also bounds the full decode's pixel count.
      */
     private fun decode(bytes: ByteArray, position: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -364,28 +441,116 @@ internal object CarouselImageLoader {
             Registry.log.warning("Carousel card $position image could not be decoded")
             return null
         }
-        val sampleSize = calculateInSampleSize(
+        val crop = centerCropBox(
             bounds.outWidth,
             bounds.outHeight,
             TARGET_WIDTH_PX,
             TARGET_HEIGHT_PX
         )
-        // PUSH-1939: replace this plain sample decode with a center-crop to the final card ratio.
-        val decoded = BitmapFactory.decodeByteArray(
+        val sampleSize = calculateInSampleSize(
+            crop.width,
+            crop.height,
+            TARGET_WIDTH_PX,
+            TARGET_HEIGHT_PX
+        )
+        val decoded = decodeRegion(bytes, crop, sampleSize, position)
+            ?: decodeWhole(bytes, bounds.outWidth, bounds.outHeight, sampleSize)
+            ?: return null
+
+        return capToBudget(cropToCard(decoded), position)
+    }
+
+    /**
+     * Decode only [crop] of the image at [sampleSize].
+     *
+     * @return The decoded region, or null when the format has no region decoder (GIF, for one) or
+     *  the region could not be decoded, so the caller falls back to [decodeWhole].
+     */
+    private fun decodeRegion(
+        bytes: ByteArray,
+        crop: CropBox,
+        sampleSize: Int,
+        position: Int
+    ): Bitmap? {
+        val decoder = try {
+            newRegionDecoder(bytes)
+        } catch (_: IOException) {
+            // Thrown for a format the region decoder cannot read.
+            null
+        } ?: run {
+            Registry.log.verbose(
+                "Carousel card $position image has no region decoder; decoding the whole image"
+            )
+            return null
+        }
+        return try {
+            decoder.decodeRegion(
+                Rect().apply { set(crop.x, crop.y, crop.x + crop.width, crop.y + crop.height) },
+                BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            )
+        } catch (_: IllegalArgumentException) {
+            null
+        } finally {
+            decoder.recycle()
+        }
+    }
+
+    /**
+     * Open a [BitmapRegionDecoder] over [bytes]. The four-argument overload is deprecated from
+     * API 31, where the three-argument one replaces it. Older platforms could return null from
+     * it, so the result stays nullable.
+     *
+     * @throws IOException when the image format has no region decoder.
+     */
+    @Suppress("DEPRECATION")
+    private fun newRegionDecoder(bytes: ByteArray): BitmapRegionDecoder? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            BitmapRegionDecoder.newInstance(bytes, 0, bytes.size)
+        } else {
+            BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
+        }
+
+    /**
+     * Decode the whole [width]×[height] image, for a format without region support. The sample
+     * size is at least [cropSampleSize], raised further if needed so the decode holds at most
+     * [MAX_FULL_DECODE_PIXELS] pixels; [cropToCard] then crops it.
+     */
+    private fun decodeWhole(
+        bytes: ByteArray,
+        width: Int,
+        height: Int,
+        cropSampleSize: Int
+    ): Bitmap? {
+        val sampleSize = maxOf(
+            cropSampleSize,
+            sampleSizeForPixelBudget(width, height, MAX_FULL_DECODE_PIXELS)
+        )
+        return BitmapFactory.decodeByteArray(
             bytes,
             0,
             bytes.size,
             BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        ) ?: return null
+        )
+    }
 
-        return capToBudget(decoded, position)
+    /**
+     * The smallest power-of-two sample size at which a [width]×[height] image holds at most
+     * [maxPixels] pixels.
+     */
+    internal fun sampleSizeForPixelBudget(width: Int, height: Int, maxPixels: Long): Int {
+        var sampleSize = 1
+        while ((width.toLong() / sampleSize) * (height.toLong() / sampleSize) > maxPixels) {
+            sampleSize *= 2
+        }
+        return sampleSize
     }
 
     /**
      * Scale [bitmap] down proportionally until its `byteCount` fits [MAX_BITMAP_BYTES].
      *
-     * `inSampleSize` is a power of two, so a near-square source can decode above the target
-     * rectangle. Scaling is a no-op for the common case, which is already under budget.
+     * [cropToCard] already bounds the pixel count, so this only scales a decode whose pixel format
+     * is wider than ARGB_8888. Scaling is a no-op for the common case, which is already under
+     * budget.
      */
     private fun capToBudget(bitmap: Bitmap, position: Int): Bitmap {
         if (bitmap.byteCount <= MAX_BITMAP_BYTES) {

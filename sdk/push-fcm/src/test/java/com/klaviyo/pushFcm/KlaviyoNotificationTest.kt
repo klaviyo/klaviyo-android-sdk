@@ -1111,7 +1111,10 @@ class KlaviyoNotificationTest : BaseTest() {
         mockkObject(CarouselImageLoader)
         every { CarouselImageLoader.get(any(), any()) } returns mockk(relaxed = true)
         every { CarouselImageLoader.thumbnail(any(), any()) } returns mockk(relaxed = true)
-        every { CarouselImageLoader.loadAll(any(), any()) } returns emptyMap()
+        // Every card's image loads, so displayNotification shows the carousel.
+        every { CarouselImageLoader.loadAll(any(), any()) } answers {
+            secondArg<List<CarouselCard>>().associate { it.position to mockk(relaxed = true) }
+        }
         // displayNotification evicts the replaced carousel's bitmaps once the new one is posted.
         every { CarouselImageLoader.evict(any()) } returns Unit
         mockkObject(CarouselStateStore)
@@ -1902,6 +1905,115 @@ class KlaviyoNotificationTest : BaseTest() {
             notification.displayNotification(mockContext)
 
             verify { CarouselImageLoader.evict("replaced-uid") }
+        } finally {
+            withoutCarouselPush()
+        }
+    }
+
+    /** Stub [CarouselImageLoader.loadAll] so only the first [count] cards' images load. */
+    private fun loadOnlyCards(count: Int) {
+        every { CarouselImageLoader.loadAll(any(), any()) } answers {
+            secondArg<List<CarouselCard>>().take(count)
+                .associate { it.position to mockk<Bitmap>(relaxed = true) }
+        }
+    }
+
+    @Test
+    fun `carousel with fewer than 2 loaded images falls back to a standard notification`() {
+        withCarouselPush()
+        try {
+            with(KlaviyoRemoteMessage) {
+                every { mockRemoteMessage.notificationTag } returns TEST_TAG
+                every { mockRemoteMessage.actionButtons } returns listOf(
+                    ActionButton.OpenApp(id = "open", label = "Open"),
+                    ActionButton.OpenApp(id = "view", label = "View")
+                )
+            }
+            loadOnlyCards(1)
+            val uid = slot<String>()
+
+            assertTrue(notification.displayNotification(mockContext))
+
+            verify { CarouselImageLoader.loadAll(capture(uid), carouselCards) }
+            // Title, body and buttons only, posted under the push's own tag.
+            verify {
+                anyConstructed<NotificationCompat.Builder>()
+                    .setStyle(match { it is NotificationCompat.BigTextStyle })
+            }
+            verify(exactly = 2) {
+                anyConstructed<NotificationCompat.Builder>()
+                    .addAction(any<NotificationCompat.Action>())
+            }
+            verify(exactly = 0) {
+                anyConstructed<NotificationCompat.Builder>().setCustomBigContentView(any())
+            }
+            verify { mockNotificationManager.notify(eq(TEST_TAG), any(), any()) }
+            // The lone image is dropped, and the fallback is posted through the store under this
+            // push's UID, so a replaced carousel's in-flight arrow tap can't re-post over it.
+            verify { CarouselImageLoader.evict(uid.captured) }
+            verify { CarouselStateStore.replace(mockContext, TEST_TAG, uid.captured, any()) }
+        } finally {
+            withoutCarouselPush()
+        }
+    }
+
+    @Test
+    fun `carousel fallback posts inside the store transaction and evicts the replaced carousel`() {
+        withCarouselPush()
+        try {
+            with(KlaviyoRemoteMessage) { every { mockRemoteMessage.notificationTag } returns TEST_TAG }
+            loadOnlyCards(1)
+            var postedInsideReplace = false
+            every { CarouselStateStore.replace(any(), any(), any(), any()) } answers {
+                arg<() -> Unit>(3).invoke()
+                postedInsideReplace = true
+                "replaced-uid"
+            }
+
+            notification.displayNotification(mockContext)
+
+            assertTrue(postedInsideReplace)
+            verify(exactly = 1) { mockNotificationManager.notify(eq(TEST_TAG), any(), any()) }
+            verify { CarouselImageLoader.evict("replaced-uid") }
+        } finally {
+            withoutCarouselPush()
+        }
+    }
+
+    @Test
+    fun `carousel with no loaded images falls back to a standard notification`() {
+        withCarouselPush()
+        try {
+            loadOnlyCards(0)
+
+            assertTrue(notification.displayNotification(mockContext))
+
+            verify {
+                anyConstructed<NotificationCompat.Builder>()
+                    .setStyle(match { it is NotificationCompat.BigTextStyle })
+            }
+            verify(exactly = 0) {
+                anyConstructed<NotificationCompat.Builder>().setCustomContentView(any())
+            }
+            verify { CarouselStateStore.replace(any(), any(), any(), any()) }
+        } finally {
+            withoutCarouselPush()
+        }
+    }
+
+    @Test
+    fun `carousel with exactly 2 loaded images still shows the carousel`() {
+        withCarouselPush()
+        try {
+            loadOnlyCards(2)
+
+            notification.displayNotification(mockContext)
+
+            verify {
+                anyConstructed<NotificationCompat.Builder>()
+                    .setStyle(match { it is NotificationCompat.DecoratedCustomViewStyle })
+            }
+            verify { CarouselStateStore.replace(any(), any(), any(), any()) }
         } finally {
             withoutCarouselPush()
         }
