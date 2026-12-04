@@ -109,7 +109,8 @@ internal class StateSideEffects(
         // Reset timer
         timer?.cancel()
         timer = Registry.clock.schedule(Registry.config.debounceInterval.toLong()) {
-            // Timer thread has no other error boundary, an uncaught exception here would crash the host app
+            // The timer thread has no other error boundary, so an uncaught exception here would crash the host app.
+            // safeCall logs a KlaviyoException in every build, and other exceptions in release builds (debug rethrows them).
             safeCall { flushProfile() }
         }
     }

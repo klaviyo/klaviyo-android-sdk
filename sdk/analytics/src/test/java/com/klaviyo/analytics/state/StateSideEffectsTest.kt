@@ -140,6 +140,19 @@ class StateSideEffectsTest : BaseTest() {
     }
 
     @Test
+    fun `Debounced flush with a push token logs a KlaviyoException on the timer thread instead of throwing`() {
+        every { stateMock.pushToken } returns PUSH_TOKEN
+        every { apiClientMock.enqueuePushToken(any(), any()) } throws MissingAPIKey()
+        StateSideEffects(stateMock, apiClientMock)
+
+        capturedStateChangeObserver.captured(StateChange.ProfileIdentifier(ProfileKey.EMAIL, null))
+        staticClock.execute(debounceTime.toLong())
+
+        verify(exactly = 1) { apiClientMock.enqueuePushToken(PUSH_TOKEN, any()) }
+        verify { spyLog.error(any(), any<MissingAPIKey>()) }
+    }
+
+    @Test
     fun `Flushing the previous profile preserves replacement attributes until their request is queued`() {
         every { mockConfig.debounceInterval } returns 100
         val enqueuedProfiles = mutableListOf<Profile>()
