@@ -1948,9 +1948,33 @@ class KlaviyoNotificationTest : BaseTest() {
                 anyConstructed<NotificationCompat.Builder>().setCustomBigContentView(any())
             }
             verify { mockNotificationManager.notify(eq(TEST_TAG), any(), any()) }
-            // No carousel state is written, and the lone image is dropped.
-            verify(exactly = 0) { CarouselStateStore.replace(any(), any(), any(), any()) }
+            // The lone image is dropped, and the fallback is posted through the store under this
+            // push's UID, so a replaced carousel's in-flight arrow tap can't re-post over it.
             verify { CarouselImageLoader.evict(uid.captured) }
+            verify { CarouselStateStore.replace(mockContext, TEST_TAG, uid.captured, any()) }
+        } finally {
+            withoutCarouselPush()
+        }
+    }
+
+    @Test
+    fun `carousel fallback posts inside the store transaction and evicts the replaced carousel`() {
+        withCarouselPush()
+        try {
+            with(KlaviyoRemoteMessage) { every { mockRemoteMessage.notificationTag } returns TEST_TAG }
+            loadOnlyCards(1)
+            var postedInsideReplace = false
+            every { CarouselStateStore.replace(any(), any(), any(), any()) } answers {
+                arg<() -> Unit>(3).invoke()
+                postedInsideReplace = true
+                "replaced-uid"
+            }
+
+            notification.displayNotification(mockContext)
+
+            assertTrue(postedInsideReplace)
+            verify(exactly = 1) { mockNotificationManager.notify(eq(TEST_TAG), any(), any()) }
+            verify { CarouselImageLoader.evict("replaced-uid") }
         } finally {
             withoutCarouselPush()
         }
@@ -1971,7 +1995,7 @@ class KlaviyoNotificationTest : BaseTest() {
             verify(exactly = 0) {
                 anyConstructed<NotificationCompat.Builder>().setCustomContentView(any())
             }
-            verify(exactly = 0) { CarouselStateStore.replace(any(), any(), any(), any()) }
+            verify { CarouselStateStore.replace(any(), any(), any(), any()) }
         } finally {
             withoutCarouselPush()
         }

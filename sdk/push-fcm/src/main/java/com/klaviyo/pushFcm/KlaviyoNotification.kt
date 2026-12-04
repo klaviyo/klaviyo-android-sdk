@@ -159,15 +159,19 @@ class KlaviyoNotification(private val message: RemoteMessage) {
         val loaded = CarouselImageLoader.loadAll(notificationUid, cards)
         if (loaded.size < CarouselConstants.MIN_CAROUSEL_CARDS) {
             // Too few images to page through: show the standard title, body and buttons instead,
-            // like an older SDK would. The carousel under this tag, if any, keeps its state until
-            // pruned, the same as when a standard push replaces it.
+            // like an older SDK would.
             Registry.log.warning(
                 "Only ${loaded.size} of ${cards.size} carousel card images loaded; " +
                     "showing a standard notification"
             )
             CarouselImageLoader.evict(notificationUid)
             val fallback = buildNotification(context, notificationTag, standardOnly = true)
-            post(context, notificationTag, fallback)
+            // Post through the store anyway, so the tag now belongs to this push's UID. An arrow
+            // tap from a carousel this replaces, still downloading its image, then finds itself
+            // replaced and drops its re-post instead of covering the fallback.
+            CarouselStateStore.replace(context, notificationTag, notificationUid) {
+                post(context, notificationTag, fallback)
+            }?.let(CarouselImageLoader::evict)
             return true
         }
         val notification = buildNotification(

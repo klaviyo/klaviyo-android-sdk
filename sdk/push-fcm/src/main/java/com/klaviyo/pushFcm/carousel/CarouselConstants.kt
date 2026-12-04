@@ -96,7 +96,9 @@ internal object CarouselConstants {
 
     /**
      * Total time allowed for a carousel's card images, in milliseconds: every card downloads and
-     * decodes in parallel under this one deadline, and cards not ready by then are left out.
+     * decodes in parallel under this one deadline. A card not ready by then still shows, with the
+     * image placeholder, and an arrow tap onto it downloads it again. Fewer than
+     * [MIN_CAROUSEL_CARDS] ready images shows a standard notification instead.
      *
      * FCM gives `onMessageReceived` about 10 seconds before the process may be killed. 6 seconds
      * covers five full-size downloads in parallel on a slow connection and leaves about 4 seconds
