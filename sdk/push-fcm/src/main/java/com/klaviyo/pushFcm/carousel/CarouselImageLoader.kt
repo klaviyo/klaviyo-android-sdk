@@ -2,6 +2,9 @@ package com.klaviyo.pushFcm.carousel
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
+import android.os.Build
 import android.util.LruCache
 import androidx.core.graphics.scale
 import com.klaviyo.core.Registry
@@ -9,6 +12,7 @@ import com.klaviyo.pushFcm.KlaviyoRemoteMessage.CarouselCard
 import com.klaviyo.pushFcm.carousel.CarouselConstants.CAROUSEL_DOWNLOAD_BUDGET_MS
 import com.klaviyo.pushFcm.carousel.CarouselConstants.MAX_CAROUSEL_CARDS
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.util.concurrent.ExecutionException
@@ -59,6 +63,12 @@ internal object CarouselImageLoader {
      * pixel format (RGBA_F16 is 8 bytes per pixel) is scaled down after decode to fit.
      */
     internal const val MAX_BITMAP_BYTES = TARGET_WIDTH_PX * TARGET_HEIGHT_PX * BYTES_PER_PIXEL
+
+    /**
+     * Most pixels a whole-image decode may hold, used only when an image's format has no region
+     * decoder: 2048×1024, 8 MiB at ARGB_8888, so five cards decoding in parallel stay near 40 MiB.
+     */
+    internal const val MAX_FULL_DECODE_PIXELS = 2048L * 1024
 
     /**
      * `config_notificationWarnRemoteViewSizeBytes` in the Android framework: the `RemoteViews` size
@@ -417,9 +427,12 @@ internal object CarouselImageLoader {
     }
 
     /**
-     * Decode card bytes downsampled to the smallest power-of-two size that still covers the card's
-     * center crop, then crop and scale to the card size, and finally cap at [MAX_BITMAP_BYTES].
-     * The full-resolution image is never decoded unless it is already near the card size.
+     * Decode a card's center crop at the largest power-of-two sample size that still covers the
+     * card size, then scale to the card size and cap at [MAX_BITMAP_BYTES].
+     *
+     * Only the crop region is decoded ([decodeRegion]), so an extreme aspect ratio (say 600×30000)
+     * never allocates the pixels the crop throws away. A format without region support falls back
+     * to [decodeWhole], which also bounds the full decode's pixel count.
      */
     private fun decode(bytes: ByteArray, position: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -440,14 +453,96 @@ internal object CarouselImageLoader {
             TARGET_WIDTH_PX,
             TARGET_HEIGHT_PX
         )
-        val decoded = BitmapFactory.decodeByteArray(
+        val decoded = decodeRegion(bytes, crop, sampleSize, position)
+            ?: decodeWhole(bytes, bounds.outWidth, bounds.outHeight, sampleSize)
+            ?: return null
+
+        return capToBudget(cropToCard(decoded), position)
+    }
+
+    /**
+     * Decode only [crop] of the image at [sampleSize].
+     *
+     * @return The decoded region, or null when the format has no region decoder (GIF, for one) or
+     *  the region could not be decoded, so the caller falls back to [decodeWhole].
+     */
+    private fun decodeRegion(
+        bytes: ByteArray,
+        crop: CropBox,
+        sampleSize: Int,
+        position: Int
+    ): Bitmap? {
+        val decoder = try {
+            newRegionDecoder(bytes)
+        } catch (_: IOException) {
+            // Thrown for a format the region decoder cannot read.
+            null
+        } ?: run {
+            Registry.log.verbose(
+                "Carousel card $position image has no region decoder; decoding the whole image"
+            )
+            return null
+        }
+        return try {
+            decoder.decodeRegion(
+                Rect().apply { set(crop.x, crop.y, crop.x + crop.width, crop.y + crop.height) },
+                BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            )
+        } catch (_: IllegalArgumentException) {
+            null
+        } finally {
+            decoder.recycle()
+        }
+    }
+
+    /**
+     * Open a [BitmapRegionDecoder] over [bytes]. The four-argument overload is deprecated from
+     * API 31, where the three-argument one replaces it. Older platforms could return null from
+     * it, so the result stays nullable.
+     *
+     * @throws IOException when the image format has no region decoder.
+     */
+    @Suppress("DEPRECATION")
+    private fun newRegionDecoder(bytes: ByteArray): BitmapRegionDecoder? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            BitmapRegionDecoder.newInstance(bytes, 0, bytes.size)
+        } else {
+            BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
+        }
+
+    /**
+     * Decode the whole [width]×[height] image, for a format without region support. The sample
+     * size is at least [cropSampleSize], raised further if needed so the decode holds at most
+     * [MAX_FULL_DECODE_PIXELS] pixels; [cropToCard] then crops it.
+     */
+    private fun decodeWhole(
+        bytes: ByteArray,
+        width: Int,
+        height: Int,
+        cropSampleSize: Int
+    ): Bitmap? {
+        val sampleSize = maxOf(
+            cropSampleSize,
+            sampleSizeForPixelBudget(width, height, MAX_FULL_DECODE_PIXELS)
+        )
+        return BitmapFactory.decodeByteArray(
             bytes,
             0,
             bytes.size,
             BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        ) ?: return null
+        )
+    }
 
-        return capToBudget(cropToCard(decoded), position)
+    /**
+     * The smallest power-of-two sample size at which a [width]×[height] image holds at most
+     * [maxPixels] pixels.
+     */
+    internal fun sampleSizeForPixelBudget(width: Int, height: Int, maxPixels: Long): Int {
+        var sampleSize = 1
+        while ((width.toLong() / sampleSize) * (height.toLong() / sampleSize) > maxPixels) {
+            sampleSize *= 2
+        }
+        return sampleSize
     }
 
     /**

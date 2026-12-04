@@ -2,6 +2,8 @@ package com.klaviyo.pushFcm.carousel
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
 import android.util.LruCache
 import com.klaviyo.fixtures.BaseTest
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.CarouselCard
@@ -10,6 +12,7 @@ import com.klaviyo.pushFcm.carousel.CarouselConstants.CAROUSEL_DOWNLOAD_BUDGET_M
 import com.klaviyo.pushFcm.carousel.CarouselConstants.MAX_CAROUSEL_CARDS
 import com.klaviyo.pushFcm.carousel.CarouselImageLoader.CropBox
 import com.klaviyo.pushFcm.carousel.CarouselImageLoader.MAX_BITMAP_BYTES
+import com.klaviyo.pushFcm.carousel.CarouselImageLoader.MAX_FULL_DECODE_PIXELS
 import com.klaviyo.pushFcm.carousel.CarouselImageLoader.REMOTE_VIEWS_WARN_BYTES
 import com.klaviyo.pushFcm.carousel.CarouselImageLoader.TARGET_HEIGHT_PX
 import com.klaviyo.pushFcm.carousel.CarouselImageLoader.TARGET_WIDTH_PX
@@ -17,8 +20,10 @@ import com.klaviyo.pushFcm.carousel.CarouselImageLoader.THUMBNAIL_PX
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkClass
+import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
 import io.mockk.slot
+import io.mockk.unmockkConstructor
 import io.mockk.unmockkStatic
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -82,12 +87,56 @@ internal class CarouselImageLoaderTest : BaseTest() {
         super.setup()
         installFakeCache()
         mockkStatic(BitmapFactory::class)
+        // By default no format has a region decoder (newInstance throws, as it does on a device
+        // for GIF), so decode takes the whole-image path the older tests stub through
+        // BitmapFactory. The region tests stub a decoder explicitly.
+        mockkStatic(BitmapRegionDecoder::class)
+        every {
+            BitmapRegionDecoder.newInstance(any<ByteArray>(), any(), any())
+        } throws IOException("unsupported format")
+        mockkConstructor(Rect::class)
     }
 
     @After
     override fun cleanup() {
+        unmockkConstructor(Rect::class)
+        unmockkStatic(BitmapRegionDecoder::class)
         unmockkStatic(BitmapFactory::class)
         super.cleanup()
+    }
+
+    /**
+     * Stub a region decoder for every image: the bounds pass reports [sourceWidth]×[sourceHeight]
+     * and [BitmapRegionDecoder.decodeRegion] returns [decoded]. Each region asked for is recorded
+     * as `[left, top, right, bottom]` with its sample size.
+     */
+    private fun stubRegionDecode(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        decoded: Bitmap?,
+        regions: MutableList<Pair<List<Int>, Int>>
+    ): BitmapRegionDecoder {
+        every { BitmapFactory.decodeByteArray(any(), any(), any(), any()) } answers {
+            (invocation.args[3] as BitmapFactory.Options).apply {
+                if (inJustDecodeBounds) {
+                    outWidth = sourceWidth
+                    outHeight = sourceHeight
+                }
+            }
+            null
+        }
+        val bounds = mutableListOf<Int>()
+        every { anyConstructed<Rect>().set(any<Int>(), any(), any(), any()) } answers {
+            bounds.clear()
+            bounds.addAll(invocation.args.map { it as Int })
+        }
+        val decoder = mockk<BitmapRegionDecoder>(relaxed = true)
+        every { decoder.decodeRegion(any(), any()) } answers {
+            regions.add(bounds.toList() to (secondArg<BitmapFactory.Options>().inSampleSize))
+            decoded
+        }
+        every { BitmapRegionDecoder.newInstance(any<ByteArray>(), any(), any()) } returns decoder
+        return decoder
     }
 
     /**
@@ -689,6 +738,77 @@ internal class CarouselImageLoaderTest : BaseTest() {
         } finally {
             unmockkStatic(Bitmap::class)
         }
+    }
+
+    @Test
+    fun `an extreme aspect ratio decodes only the crop region, never the whole image`() {
+        // 600×30000 crops to a centered 600×300; a whole decode would be 18M pixels (~72 MB).
+        val regions = mutableListOf<Pair<List<Int>, Int>>()
+        val decoder = stubRegionDecode(600, 30000, bitmapOf(), regions)
+
+        val result = CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
+
+        assertEquals(listOf(listOf(0, 14850, 600, 15150) to 1), regions)
+        assertTrue(result != null)
+        io.mockk.verify(exactly = 0) {
+            BitmapFactory.decodeByteArray(
+                any(),
+                any(),
+                any(),
+                match { !it.inJustDecodeBounds }
+            )
+        }
+        io.mockk.verify { decoder.recycle() }
+    }
+
+    @Test
+    fun `a large image decodes its crop region at the crop's sample size`() {
+        // 4000×3000 crops to 4000×2000 at y=500; 4000×2000 samples by 8 to 500×250.
+        val regions = mutableListOf<Pair<List<Int>, Int>>()
+        stubRegionDecode(4000, 3000, bitmapOf(), regions)
+
+        CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
+
+        assertEquals(listOf(listOf(0, 500, 4000, 2500) to 8), regions)
+    }
+
+    @Test
+    fun `without a region decoder the whole-image decode is held to the pixel budget`() {
+        // No region decoder (the default stub): 600×30000 is 18M pixels, so the sample size is
+        // raised from the crop's 1 to 4, giving 150×7500 = 1.1M pixels.
+        val sampleSizes = mutableListOf<Int>()
+        stubSampledDecode(600, 30000, bitmapOf(), sampleSizes)
+
+        CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
+
+        assertEquals(listOf(4), sampleSizes)
+    }
+
+    @Test
+    fun `a region that cannot be decoded falls back to the whole image`() {
+        val regions = mutableListOf<Pair<List<Int>, Int>>()
+        val decoder = stubRegionDecode(1024, 512, null, regions)
+        every { decoder.decodeRegion(any(), any()) } throws IllegalArgumentException("bad region")
+        val sampleSizes = mutableListOf<Int>()
+        val whole = bitmapOf()
+        stubSampledDecode(1024, 512, whole, sampleSizes)
+
+        val result = CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
+
+        assertEquals(listOf(2), sampleSizes)
+        assertTrue(result === whole)
+        io.mockk.verify { decoder.recycle() }
+    }
+
+    @Test
+    fun `sampleSizeForPixelBudget picks the smallest power of two within the budget`() {
+        fun budget(width: Int, height: Int) =
+            CarouselImageLoader.sampleSizeForPixelBudget(width, height, MAX_FULL_DECODE_PIXELS)
+
+        assertEquals("exactly at the budget", 1, budget(2048, 1024))
+        assertEquals("one column over", 2, budget(2049, 1024))
+        assertEquals(4, budget(600, 30000))
+        assertEquals(4, budget(4000, 4000))
     }
 
     @Test
