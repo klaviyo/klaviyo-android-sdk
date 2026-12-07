@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
+import android.os.Build
 import android.util.LruCache
 import com.klaviyo.fixtures.BaseTest
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.CarouselCard
@@ -759,6 +760,28 @@ internal class CarouselImageLoaderTest : BaseTest() {
             )
         }
         io.mockk.verify { decoder.recycle() }
+    }
+
+    @Test
+    fun `below Android 12 the region decoder opens through the non-shareable overload`() {
+        // Below S, the three-argument newInstance does not exist; the deprecated four-argument
+        // overload is used, with isShareable false since the bytes are not kept.
+        setFinalStatic(Build.VERSION::class.java.getField("SDK_INT"), Build.VERSION_CODES.R)
+        val regions = mutableListOf<Pair<List<Int>, Int>>()
+        val decoder = stubRegionDecode(600, 30000, bitmapOf(), regions)
+        @Suppress("DEPRECATION")
+        every {
+            BitmapRegionDecoder.newInstance(any<ByteArray>(), any(), any(), any())
+        } returns decoder
+
+        CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
+
+        assertEquals(listOf(listOf(0, 14850, 600, 15150) to 1), regions)
+        @Suppress("DEPRECATION")
+        io.mockk.verify { BitmapRegionDecoder.newInstance(any<ByteArray>(), 0, any(), false) }
+        io.mockk.verify(exactly = 0) {
+            BitmapRegionDecoder.newInstance(any<ByteArray>(), any(), any())
+        }
     }
 
     @Test
