@@ -12,12 +12,16 @@ import com.klaviyo.pushFcm.KlaviyoRemoteMessage.ActionButton
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.CarouselCardAction
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.actionButtons
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.appendActionButtonExtras
+import com.klaviyo.pushFcm.KlaviyoRemoteMessage.carouselBody
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.carouselCards
+import com.klaviyo.pushFcm.KlaviyoRemoteMessage.carouselTitle
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.hasKlaviyoKeyValuePairs
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.isKlaviyoMessage
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.isKlaviyoNotification
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.keyValuePairs
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.webUrl
+import com.klaviyo.pushFcm.carousel.CarouselConstants.CAROUSEL_BODY_PARAMETER
+import com.klaviyo.pushFcm.carousel.CarouselConstants.CAROUSEL_TITLE_PARAMETER
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -26,6 +30,7 @@ import io.mockk.verify
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 
@@ -1017,5 +1022,40 @@ class KlaviyoRemoteMessageTest : BaseTest() {
         verify { intent.putExtra("com.klaviyo.Button Label", "Open Website") }
         verify { intent.putExtra("com.klaviyo.Button Action", "Open URL") }
         verify { intent.putExtra("com.klaviyo.Button Link", "https://example.com") }
+    }
+
+    private fun textMessage(vararg extra: Pair<String, String>): RemoteMessage {
+        val payload = mapOf(TITLE_KEY to "Fallback title", BODY_KEY to "Fallback body") + extra
+        return mockk<RemoteMessage>().apply { every { data } returns payload }
+    }
+
+    @Test
+    fun `carouselTitle and carouselBody read the carousel keys`() {
+        val msg = textMessage(
+            CAROUSEL_TITLE_PARAMETER to "Carousel title",
+            CAROUSEL_BODY_PARAMETER to "Carousel body"
+        )
+
+        assertEquals("Carousel title", msg.carouselTitle)
+        assertEquals("Carousel body", msg.carouselBody)
+    }
+
+    @Test
+    fun `carouselTitle and carouselBody fall back to title and body when absent`() {
+        val msg = textMessage()
+
+        assertEquals("Fallback title", msg.carouselTitle)
+        assertEquals("Fallback body", msg.carouselBody)
+    }
+
+    @Test
+    fun `a blank carousel key falls back independently of the other`() {
+        val msg = textMessage(
+            CAROUSEL_TITLE_PARAMETER to " ",
+            CAROUSEL_BODY_PARAMETER to "Carousel body"
+        )
+
+        assertEquals("Fallback title", msg.carouselTitle)
+        assertEquals("Carousel body", msg.carouselBody)
     }
 }

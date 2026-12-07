@@ -1379,6 +1379,99 @@ class KlaviyoNotificationTest : BaseTest() {
     }
 
     @Test
+    fun `carousel shows carousel_title and carousel_body instead of the fallback text`() {
+        // PUSH-2052: title/body are the fallback text; a rendering carousel shows its own.
+        stubMessage[CarouselConstants.CAROUSEL_TITLE_PARAMETER] = "Carousel Title"
+        stubMessage[CarouselConstants.CAROUSEL_BODY_PARAMETER] = "Carousel Body"
+        withCarouselPush()
+        try {
+            notification.buildNotification(
+                mockContext,
+                TEST_TAG,
+                requestCodeBase = TEST_REQUEST_CODE_BASE,
+                notificationUid = TEST_UID
+            )
+
+            verify {
+                anyConstructed<RemoteViews>()
+                    .setTextViewText(R.id.klaviyo_carousel_collapsed_title, "Carousel Title")
+            }
+            verify {
+                anyConstructed<RemoteViews>()
+                    .setTextViewText(R.id.klaviyo_carousel_collapsed_body, "Carousel Body")
+            }
+            verify { anyConstructed<NotificationCompat.Builder>().setContentTitle("Carousel Title") }
+            verify { anyConstructed<NotificationCompat.Builder>().setContentText("Carousel Body") }
+        } finally {
+            stubMessage.remove(CarouselConstants.CAROUSEL_TITLE_PARAMETER)
+            stubMessage.remove(CarouselConstants.CAROUSEL_BODY_PARAMETER)
+            withoutCarouselPush()
+        }
+    }
+
+    @Test
+    fun `carousel keeps the standard text for a missing or blank carousel key`() {
+        stubMessage[CarouselConstants.CAROUSEL_TITLE_PARAMETER] = "Carousel Title"
+        stubMessage[CarouselConstants.CAROUSEL_BODY_PARAMETER] = "  "
+        withCarouselPush()
+        try {
+            notification.buildNotification(
+                mockContext,
+                TEST_TAG,
+                requestCodeBase = TEST_REQUEST_CODE_BASE,
+                notificationUid = TEST_UID
+            )
+
+            verify {
+                anyConstructed<RemoteViews>()
+                    .setTextViewText(R.id.klaviyo_carousel_collapsed_title, "Carousel Title")
+            }
+            verify {
+                anyConstructed<RemoteViews>()
+                    .setTextViewText(R.id.klaviyo_carousel_collapsed_body, "Test Body")
+            }
+        } finally {
+            stubMessage.remove(CarouselConstants.CAROUSEL_TITLE_PARAMETER)
+            stubMessage.remove(CarouselConstants.CAROUSEL_BODY_PARAMETER)
+            withoutCarouselPush()
+        }
+    }
+
+    @Test
+    fun `standard fallback of a carousel push keeps the fallback text`() {
+        // The fallback path (standardOnly, fewer than 2 images loaded) never reads the carousel keys.
+        stubMessage[CarouselConstants.CAROUSEL_TITLE_PARAMETER] = "Carousel Title"
+        stubMessage[CarouselConstants.CAROUSEL_BODY_PARAMETER] = "Carousel Body"
+        withCarouselPush()
+        try {
+            notification.buildNotification(
+                mockContext,
+                TEST_TAG,
+                requestCodeBase = TEST_REQUEST_CODE_BASE,
+                notificationUid = TEST_UID,
+                standardOnly = true
+            )
+
+            verify { anyConstructed<NotificationCompat.Builder>().setContentTitle("Test Title") }
+            verify { anyConstructed<NotificationCompat.Builder>().setContentText("Test Body") }
+            verify(exactly = 0) {
+                anyConstructed<NotificationCompat.Builder>().setContentTitle(
+                    "Carousel Title"
+                )
+            }
+            verify(exactly = 0) {
+                anyConstructed<NotificationCompat.Builder>().setContentText(
+                    "Carousel Body"
+                )
+            }
+        } finally {
+            stubMessage.remove(CarouselConstants.CAROUSEL_TITLE_PARAMETER)
+            stubMessage.remove(CarouselConstants.CAROUSEL_BODY_PARAMETER)
+            withoutCarouselPush()
+        }
+    }
+
+    @Test
     fun `carousel collapsed view shows the notification text and card 1's thumbnail`() {
         // Design A1: the collapsed view is the notification title and body, whichever card is on
         // screen, with card 1's image as the thumbnail.

@@ -12,8 +12,8 @@ import com.klaviyo.core.Constants.NOTIFICATION_TAG_EXTRA
 import com.klaviyo.core.Constants.NOTIFICATION_UID_EXTRA
 import com.klaviyo.core.Registry
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.CarouselCard
-import com.klaviyo.pushFcm.KlaviyoRemoteMessage.body
-import com.klaviyo.pushFcm.KlaviyoRemoteMessage.title
+import com.klaviyo.pushFcm.KlaviyoRemoteMessage.carouselBody
+import com.klaviyo.pushFcm.KlaviyoRemoteMessage.carouselTitle
 import com.klaviyo.pushFcm.carousel.CarouselConstants.CAROUSEL_ACTION_DELETE
 import com.klaviyo.pushFcm.carousel.CarouselConstants.CAROUSEL_ACTION_NEXT
 import com.klaviyo.pushFcm.carousel.CarouselConstants.CAROUSEL_ACTION_PREV
@@ -31,7 +31,8 @@ import com.klaviyo.push_fcm.R
  * Renders a carousel push onto a [NotificationCompat.Builder].
  *
  * Uses [NotificationCompat.DecoratedCustomViewStyle] with two custom views. The collapsed view
- * shows the notification title and body with a thumbnail of card 1. The expanded view shows the
+ * shows the carousel's title and body (`carousel_title`/`carousel_body`, else the notification's)
+ * with a thumbnail of card 1. The expanded view shows the
  * current card only: its image, with prev/next arrows and page dots over it, then the card title
  * and description. The arrows are hidden on the first and last card, so the carousel does not wrap.
  *
@@ -80,8 +81,8 @@ internal object CarouselNotificationBuilder {
         val card = cards[safeIndex]
 
         val collapsed = RemoteViews(context.packageName, R.layout.klaviyo_carousel_collapsed).apply {
-            setTextViewText(R.id.klaviyo_carousel_collapsed_title, message.title)
-            setTextViewText(R.id.klaviyo_carousel_collapsed_body, message.body)
+            setTextViewText(R.id.klaviyo_carousel_collapsed_title, message.carouselTitle)
+            setTextViewText(R.id.klaviyo_carousel_collapsed_body, message.carouselBody)
             // Always card 1, whichever card is on screen, so the collapsed view never changes.
             val thumbnail = CarouselImageLoader.thumbnail(notificationUid, cards.first().position)
             if (thumbnail != null) {
