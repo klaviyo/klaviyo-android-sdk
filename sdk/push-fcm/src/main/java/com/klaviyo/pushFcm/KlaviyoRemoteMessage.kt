@@ -22,7 +22,9 @@ import com.klaviyo.core.Registry
 import com.klaviyo.core.config.getApplicationInfoCompat
 import com.klaviyo.core.config.getManifestInt
 import com.klaviyo.core.utils.hasAllowedOpenUrlScheme
+import com.klaviyo.pushFcm.carousel.CarouselConstants.CAROUSEL_BODY_PARAMETER
 import com.klaviyo.pushFcm.carousel.CarouselConstants.CAROUSEL_CARDS_PARAMETER
+import com.klaviyo.pushFcm.carousel.CarouselConstants.CAROUSEL_TITLE_PARAMETER
 import com.klaviyo.pushFcm.carousel.CarouselConstants.MAX_CAROUSEL_CARDS
 import com.klaviyo.pushFcm.carousel.CarouselConstants.MIN_CAROUSEL_CARDS
 import java.net.URL
@@ -135,6 +137,22 @@ object KlaviyoRemoteMessage {
      * Parse notification body text
      */
     val RemoteMessage.body: String? get() = this.data[KlaviyoNotification.BODY_KEY]
+
+    /**
+     * The title a rendering carousel shows: `carousel_title` when present and not blank, else [title].
+     *
+     * When a carousel push has its own text, [title] holds the fallback text, so the standard
+     * notification path must keep reading [title].
+     */
+    internal val RemoteMessage.carouselTitle: String?
+        get() = this.data[CAROUSEL_TITLE_PARAMETER]?.takeIf { it.isNotBlank() } ?: title
+
+    /**
+     * The body a rendering carousel shows: `carousel_body` when present and not blank, else [body].
+     * See [carouselTitle].
+     */
+    internal val RemoteMessage.carouselBody: String?
+        get() = this.data[CAROUSEL_BODY_PARAMETER]?.takeIf { it.isNotBlank() } ?: body
 
     /**
      * True if the string parses as a Uri whose scheme is allowed — see

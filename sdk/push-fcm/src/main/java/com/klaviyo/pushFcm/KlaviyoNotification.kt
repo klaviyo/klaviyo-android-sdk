@@ -28,7 +28,9 @@ import com.klaviyo.pushFcm.KlaviyoRemoteMessage.actionButtons
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.appendActionButtonExtras
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.appendKlaviyoExtras
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.body
+import com.klaviyo.pushFcm.KlaviyoRemoteMessage.carouselBody
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.carouselCards
+import com.klaviyo.pushFcm.KlaviyoRemoteMessage.carouselTitle
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.channel_description
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.channel_id
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.channel_importance
@@ -318,6 +320,11 @@ class KlaviyoNotification(private val message: RemoteMessage) {
                 PendingIntent.FLAG_ONE_SHOT or
                 PendingIntent.FLAG_UPDATE_CURRENT
         )
+        // The standard title and body may be fallback text; a rendering carousel shows its own,
+        // which also covers the header, lock screen and heads-up text the custom views don't draw.
+        builder
+            .setContentTitle(message.carouselTitle)
+            .setContentText(message.carouselBody)
         // An arrow tap re-posts silently. A first post doesn't set this, so a re-send that reuses
         // `notification_tag` still alerts like a standard push.
         builder.setOnlyAlertOnce(isCarouselRepost)
