@@ -2,16 +2,29 @@ package com.klaviyo.pushFcm.carousel
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
+import android.os.Build
 import android.util.LruCache
 import com.klaviyo.fixtures.BaseTest
-import com.klaviyo.pushFcm.KlaviyoNotification.Companion.DOWNLOAD_TIMEOUT_MS
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.CarouselCard
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.CarouselCardAction
+import com.klaviyo.pushFcm.carousel.CarouselConstants.CAROUSEL_DOWNLOAD_BUDGET_MS
+import com.klaviyo.pushFcm.carousel.CarouselConstants.MAX_CAROUSEL_CARDS
+import com.klaviyo.pushFcm.carousel.CarouselImageLoader.CropBox
+import com.klaviyo.pushFcm.carousel.CarouselImageLoader.MAX_BITMAP_BYTES
+import com.klaviyo.pushFcm.carousel.CarouselImageLoader.MAX_FULL_DECODE_PIXELS
+import com.klaviyo.pushFcm.carousel.CarouselImageLoader.REMOTE_VIEWS_WARN_BYTES
+import com.klaviyo.pushFcm.carousel.CarouselImageLoader.TARGET_HEIGHT_PX
+import com.klaviyo.pushFcm.carousel.CarouselImageLoader.TARGET_WIDTH_PX
+import com.klaviyo.pushFcm.carousel.CarouselImageLoader.THUMBNAIL_PX
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkClass
+import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
 import io.mockk.slot
+import io.mockk.unmockkConstructor
 import io.mockk.unmockkStatic
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -21,6 +34,7 @@ import java.net.URL
 import java.net.URLConnection
 import java.util.TreeMap
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -43,18 +57,15 @@ internal class CarouselImageLoaderTest : BaseTest() {
     private companion object {
         const val TAG = "carousel-tag"
 
-        /** Mirrors the loader's [CarouselImageLoader.MAX_BITMAP_BYTES] ceiling (600 KiB). */
-        const val MAX_BITMAP_BYTES = 600 * 1024
-
         /** Mirrors the loader's [CarouselImageLoader.MAX_DOWNLOAD_BYTES] body cap (5 MiB). */
         const val MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024
 
         /** Mirrors the loader's per-socket timeout, half of the shared download budget. */
-        const val SOCKET_TIMEOUT_MS = DOWNLOAD_TIMEOUT_MS / 2
+        const val SOCKET_TIMEOUT_MS = CAROUSEL_DOWNLOAD_BUDGET_MS / 2
     }
 
     /**
-     * Invoke the loader's private `capToBudget`, which is where the 600 KiB ceiling is enforced.
+     * Invoke the loader's private `capToBudget`, which is where the per-card byte ceiling is enforced.
      * It returns the decoded bitmap unchanged when in budget, so it cannot be exercised through
      * the public surface alone.
      */
@@ -65,17 +76,6 @@ internal class CarouselImageLoaderTest : BaseTest() {
         method.isAccessible = true
         return method.invoke(CarouselImageLoader, bitmap, position) as Bitmap
     }
-
-    /** One row of the reviewer's bitmap-budget table. */
-    private data class ReviewedCard(
-        val sourceWidth: Int,
-        val sourceHeight: Int,
-        val sampleSize: Int,
-        val decodedWidth: Int,
-        val decodedHeight: Int,
-        val finalWidth: Int,
-        val finalHeight: Int
-    )
 
     /** Stands in for the cache's backing store; keys are real `CardKey` instances. */
     private val entries = mutableMapOf<Any?, Bitmap>()
@@ -88,12 +88,56 @@ internal class CarouselImageLoaderTest : BaseTest() {
         super.setup()
         installFakeCache()
         mockkStatic(BitmapFactory::class)
+        // By default no format has a region decoder (newInstance throws, as it does on a device
+        // for GIF), so decode takes the whole-image path the older tests stub through
+        // BitmapFactory. The region tests stub a decoder explicitly.
+        mockkStatic(BitmapRegionDecoder::class)
+        every {
+            BitmapRegionDecoder.newInstance(any<ByteArray>(), any(), any())
+        } throws IOException("unsupported format")
+        mockkConstructor(Rect::class)
     }
 
     @After
     override fun cleanup() {
+        unmockkConstructor(Rect::class)
+        unmockkStatic(BitmapRegionDecoder::class)
         unmockkStatic(BitmapFactory::class)
         super.cleanup()
+    }
+
+    /**
+     * Stub a region decoder for every image: the bounds pass reports [sourceWidth]×[sourceHeight]
+     * and [BitmapRegionDecoder.decodeRegion] returns [decoded]. Each region asked for is recorded
+     * as `[left, top, right, bottom]` with its sample size.
+     */
+    private fun stubRegionDecode(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        decoded: Bitmap?,
+        regions: MutableList<Pair<List<Int>, Int>>
+    ): BitmapRegionDecoder {
+        every { BitmapFactory.decodeByteArray(any(), any(), any(), any()) } answers {
+            (invocation.args[3] as BitmapFactory.Options).apply {
+                if (inJustDecodeBounds) {
+                    outWidth = sourceWidth
+                    outHeight = sourceHeight
+                }
+            }
+            null
+        }
+        val bounds = mutableListOf<Int>()
+        every { anyConstructed<Rect>().set(any<Int>(), any(), any(), any()) } answers {
+            bounds.clear()
+            bounds.addAll(invocation.args.map { it as Int })
+        }
+        val decoder = mockk<BitmapRegionDecoder>(relaxed = true)
+        every { decoder.decodeRegion(any(), any()) } answers {
+            regions.add(bounds.toList() to (secondArg<BitmapFactory.Options>().inSampleSize))
+            decoded
+        }
+        every { BitmapRegionDecoder.newInstance(any<ByteArray>(), any(), any()) } returns decoder
+        return decoder
     }
 
     /**
@@ -149,12 +193,19 @@ internal class CarouselImageLoaderTest : BaseTest() {
         every { openConnection() } throws IOException("boom")
     }
 
+    /** A bitmap mock reporting [width]×[height], so the crop math sees real dimensions. */
+    private fun bitmapOf(width: Int = TARGET_WIDTH_PX, height: Int = TARGET_HEIGHT_PX) =
+        mockk<Bitmap>(relaxed = true).apply {
+            every { this@apply.width } returns width
+            every { this@apply.height } returns height
+        }
+
     /**
      * Stub [BitmapFactory.decodeByteArray] so the bounds pass reports [width]×[height] and the
-     * sampled pass returns a bitmap.
+     * sampled pass returns a bitmap already at the card size, so cropping leaves it as is.
      */
     private fun stubDecode(width: Int = 1024, height: Int = 512): Bitmap {
-        val bitmap = mockk<Bitmap>(relaxed = true)
+        val bitmap = bitmapOf()
         every { BitmapFactory.decodeByteArray(any(), any(), any(), any()) } answers {
             decodeCount++
             val options = invocation.args[3] as BitmapFactory.Options
@@ -168,21 +219,23 @@ internal class CarouselImageLoaderTest : BaseTest() {
     }
 
     @Test
-    fun `calculateInSampleSize returns 1 for an image within bounds`() {
-        assertEquals(1, CarouselImageLoader.calculateInSampleSize(512, 256, 512, 512))
+    fun `calculateInSampleSize returns 1 for a region at or below the target`() {
+        assertEquals(1, CarouselImageLoader.calculateInSampleSize(420, 210, 420, 210))
+        assertEquals(1, CarouselImageLoader.calculateInSampleSize(300, 150, 420, 210))
+        assertEquals(1, CarouselImageLoader.calculateInSampleSize(839, 419, 420, 210))
     }
 
     @Test
-    fun `calculateInSampleSize halves until the long edge fits`() {
-        assertEquals(2, CarouselImageLoader.calculateInSampleSize(1024, 512, 512, 512))
-        assertEquals(8, CarouselImageLoader.calculateInSampleSize(4096, 1024, 512, 512))
+    fun `calculateInSampleSize picks the largest power of two that still covers the target`() {
+        assertEquals(2, CarouselImageLoader.calculateInSampleSize(840, 420, 420, 210))
+        assertEquals(2, CarouselImageLoader.calculateInSampleSize(1000, 500, 420, 210))
+        assertEquals(8, CarouselImageLoader.calculateInSampleSize(4000, 2000, 420, 210))
     }
 
     @Test
-    fun `calculateInSampleSize uses the larger requested dimension`() {
-        // Long edge 1000 fits a 1024 target but not a 512 one.
-        assertEquals(2, CarouselImageLoader.calculateInSampleSize(1000, 800, 512, 512))
-        assertEquals(1, CarouselImageLoader.calculateInSampleSize(1000, 800, 1024, 1024))
+    fun `calculateInSampleSize is limited by the shorter side relative to the target`() {
+        // Width alone would allow 8, but the height must stay at least 210.
+        assertEquals(2, CarouselImageLoader.calculateInSampleSize(4000, 500, 420, 210))
     }
 
     @Test
@@ -191,9 +244,34 @@ internal class CarouselImageLoaderTest : BaseTest() {
     }
 
     @Test
-    fun `calculateInSampleSize squares a portrait image by its long edge`() {
-        // Portrait 512x2048: long edge 2048 → 4 to bring it to ≤512.
-        assertEquals(4, CarouselImageLoader.calculateInSampleSize(512, 2048, 512, 512))
+    fun `centerCropBox keeps the full height of a wide image`() {
+        assertEquals(
+            CropBox(1000, 0, 2000, 1000),
+            CarouselImageLoader.centerCropBox(4000, 1000, 2, 1)
+        )
+    }
+
+    @Test
+    fun `centerCropBox keeps the full width of a square or portrait image`() {
+        assertEquals(
+            CropBox(0, 250, 1000, 500),
+            CarouselImageLoader.centerCropBox(1000, 1000, 2, 1)
+        )
+        assertEquals(
+            CropBox(0, 750, 1000, 500),
+            CarouselImageLoader.centerCropBox(1000, 2000, 2, 1)
+        )
+    }
+
+    @Test
+    fun `centerCropBox keeps an image already at the ratio whole`() {
+        assertEquals(CropBox(0, 0, 840, 420), CarouselImageLoader.centerCropBox(840, 420, 2, 1))
+    }
+
+    @Test
+    fun `centerCropBox never returns an empty box`() {
+        val box = CarouselImageLoader.centerCropBox(1, 1, 2, 1)
+        assertTrue(box.width >= 1 && box.height >= 1)
     }
 
     @Test
@@ -237,13 +315,7 @@ internal class CarouselImageLoaderTest : BaseTest() {
 
     @Test
     fun `thumbnail center-crops the cached image to a square, caches it and keeps the source`() {
-        val source = mockk<Bitmap>(relaxed = true)
-        every { source.width } returns 512
-        every { source.height } returns 256
-        stubDecode().let { decoded ->
-            every { decoded.width } returns 512
-            every { decoded.height } returns 256
-        }
+        stubDecode()
         CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
         val cachedSource = CarouselImageLoader.get(TAG, 1)
 
@@ -265,8 +337,8 @@ internal class CarouselImageLoaderTest : BaseTest() {
 
             assertTrue(first === scaled)
             assertTrue("the thumbnail is cached", second === scaled)
-            assertEquals("crops the middle 256 of 512", 128, cropX)
-            assertEquals(256, cropSide)
+            assertEquals("crops the middle 210 of 420", 105, cropX)
+            assertEquals(210, cropSide)
             io.mockk.verify(exactly = 1) {
                 Bitmap.createBitmap(any<Bitmap>(), any(), any(), any(), any())
             }
@@ -350,7 +422,7 @@ internal class CarouselImageLoaderTest : BaseTest() {
 
     @Test
     fun `loadAll gives up on a download that exceeds the timeout`() {
-        // The body read blocks well past DOWNLOAD_TIMEOUT_MS, so the wait times out and the card
+        // The body read blocks well past CAROUSEL_DOWNLOAD_BUDGET_MS, so the wait times out and the card
         // is omitted rather than the notification being held up indefinitely.
         val readStarted = CountDownLatch(1)
         val slowUrl = blockingUrl(readStarted)
@@ -362,13 +434,13 @@ internal class CarouselImageLoaderTest : BaseTest() {
         assertEquals("the download must reach the body read", 0, readStarted.count)
         assertTrue(
             "the wait must run to the deadline, took ${elapsed}ms",
-            elapsed >= DOWNLOAD_TIMEOUT_MS - 100
+            elapsed >= CAROUSEL_DOWNLOAD_BUDGET_MS - 100
         )
         assertTrue("timed-out card should be absent", result.isEmpty())
         assertNull(CarouselImageLoader.get(TAG, 1))
         assertTrue(
-            "loadAll should bound the wait near DOWNLOAD_TIMEOUT_MS, took ${elapsed}ms",
-            elapsed < DOWNLOAD_TIMEOUT_MS * 2
+            "loadAll should bound the wait near CAROUSEL_DOWNLOAD_BUDGET_MS, took ${elapsed}ms",
+            elapsed < CAROUSEL_DOWNLOAD_BUDGET_MS * 2
         )
     }
 
@@ -385,12 +457,78 @@ internal class CarouselImageLoaderTest : BaseTest() {
         assertEquals(mapOf(2 to bitmap), result)
     }
 
-    /** A URL whose body read blocks past [DOWNLOAD_TIMEOUT_MS], counting down [readStarted]. */
+    @Test
+    fun `loadAll downloads every card at the same time`() {
+        // Each download waits until all five have started. Run one at a time, the first would
+        // block forever and every card would time out.
+        stubDecode()
+        val allStarted = CountDownLatch(MAX_CAROUSEL_CARDS)
+        val cards = (1..MAX_CAROUSEL_CARDS).map { position ->
+            card(position, rendezvousUrl(allStarted))
+        }
+
+        val result = CarouselImageLoader.loadAll(TAG, cards)
+
+        assertEquals((1..MAX_CAROUSEL_CARDS).toSet(), result.keys)
+    }
+
+    @Test
+    fun `loadAll holds every card to one shared budget, not one budget each`() {
+        // Five slow cards awaited one after another must still finish near one budget, not five.
+        val cards = (1..MAX_CAROUSEL_CARDS).map { card(it, blockingUrl(CountDownLatch(1))) }
+
+        val startedAt = System.currentTimeMillis()
+        val result = CarouselImageLoader.loadAll(TAG, cards)
+        val elapsed = System.currentTimeMillis() - startedAt
+
+        assertTrue(result.isEmpty())
+        assertTrue(
+            "five slow cards must share one ${CAROUSEL_DOWNLOAD_BUDGET_MS}ms budget, took ${elapsed}ms",
+            elapsed < CAROUSEL_DOWNLOAD_BUDGET_MS * 2
+        )
+    }
+
+    @Test
+    fun `the shared budget leaves room inside the FCM window`() {
+        // onMessageReceived has about 10 seconds; the rest goes to building and posting.
+        assertTrue(CAROUSEL_DOWNLOAD_BUDGET_MS <= 6_000)
+    }
+
+    @Test
+    fun `loadAll keeps the cards that loaded when others fail or time out`() {
+        val bitmap = stubDecode()
+
+        val result = CarouselImageLoader.loadAll(
+            TAG,
+            listOf(
+                card(1, downloadableUrl()),
+                card(2, failingUrl()),
+                card(3, blockingUrl(CountDownLatch(1))),
+                card(4, downloadableUrl())
+            )
+        )
+
+        assertEquals(mapOf(1 to bitmap, 4 to bitmap), result)
+        assertNull(CarouselImageLoader.get(TAG, 2))
+        assertNull(CarouselImageLoader.get(TAG, 3))
+    }
+
+    /** A URL whose download counts down [allStarted], then waits for every other card to start. */
+    private fun rendezvousUrl(allStarted: CountDownLatch) = mockk<URL>(relaxed = true).apply {
+        every { protocol } returns "https"
+        every { openConnection() } answers {
+            allStarted.countDown()
+            allStarted.await(CAROUSEL_DOWNLOAD_BUDGET_MS.toLong(), TimeUnit.MILLISECONDS)
+            connectionFor(byteArrayOf(1))
+        }
+    }
+
+    /** A URL whose body read blocks past [CAROUSEL_DOWNLOAD_BUDGET_MS], counting down [readStarted]. */
     private fun blockingUrl(readStarted: CountDownLatch) = mockk<URL>(relaxed = true).apply {
         val stream = mockk<InputStream>(relaxed = true).apply {
             every { read(any()) } answers {
                 readStarted.countDown()
-                Thread.sleep(DOWNLOAD_TIMEOUT_MS * 2L)
+                Thread.sleep(CAROUSEL_DOWNLOAD_BUDGET_MS * 2L)
                 -1
             }
         }
@@ -477,7 +615,7 @@ internal class CarouselImageLoaderTest : BaseTest() {
             capToBudget(source, position = 1)
 
             assertTrue(
-                "8 bytes per pixel must fit 600 KiB, got ${requestedPixels * 8}",
+                "8 bytes per pixel must fit the budget, got ${requestedPixels * 8}",
                 requestedPixels * 8 <= MAX_BITMAP_BYTES
             )
         } finally {
@@ -486,77 +624,247 @@ internal class CarouselImageLoaderTest : BaseTest() {
     }
 
     @Test
-    fun `sampling plus the cap keeps every reviewed source within 600 KiB`() {
-        // The reviewer's budget table, end to end: sample size for the source, then the final
-        // dimensions and byte count after capToBudget. ARGB_8888 is 4 bytes per pixel.
-        val reviewed = listOf(
-            // source w, source h, expected sample, post-sample w, post-sample h, final w, final h
-            ReviewedCard(512, 512, 1, 512, 512, 391, 391),
-            ReviewedCard(1000, 1000, 2, 500, 500, 391, 391),
-            ReviewedCard(4000, 3000, 8, 500, 375, 452, 339),
-            ReviewedCard(300, 2000, 4, 75, 500, 75, 500)
+    fun `five cards and the thumbnail stay under the notification bitmap limit`() {
+        val thumbnailBytes = THUMBNAIL_PX * THUMBNAIL_PX * 4
+        val total = MAX_CAROUSEL_CARDS * MAX_BITMAP_BYTES + thumbnailBytes
+
+        assertTrue(
+            "$total bytes must stay under $REMOTE_VIEWS_WARN_BYTES",
+            total < REMOTE_VIEWS_WARN_BYTES
         )
+        assertEquals("the card size is 2:1", TARGET_WIDTH_PX, TARGET_HEIGHT_PX * 2)
+    }
 
-        reviewed.forEach { case ->
-            assertEquals(
-                "sample size for ${case.sourceWidth}×${case.sourceHeight}",
-                case.sampleSize,
-                CarouselImageLoader.calculateInSampleSize(
-                    case.sourceWidth,
-                    case.sourceHeight,
-                    512,
-                    256
-                )
-            )
-
-            val source = mockk<Bitmap>(relaxed = true)
-            every { source.width } returns case.decodedWidth
-            every { source.height } returns case.decodedHeight
-            every { source.byteCount } returns case.decodedWidth * case.decodedHeight * 4
-
-            val scaled = mockk<Bitmap>(relaxed = true)
-            every { scaled.width } returns case.finalWidth
-            every { scaled.height } returns case.finalHeight
-            every { scaled.byteCount } returns case.finalWidth * case.finalHeight * 4
-
-            var requestedWidth = 0
-            var requestedHeight = 0
-            mockkStatic(Bitmap::class)
-            try {
-                every {
-                    Bitmap.createScaledBitmap(any(), any(), any(), any())
-                } answers {
-                    requestedWidth = secondArg()
-                    requestedHeight = thirdArg()
-                    scaled
-                }
-
-                val capped = capToBudget(source, position = 1)
-
-                assertEquals(
-                    "final width for ${case.sourceWidth}×${case.sourceHeight}",
-                    case.finalWidth,
-                    requestedWidth.takeIf { it > 0 } ?: capped.width
-                )
-                assertEquals(
-                    "final height for ${case.sourceWidth}×${case.sourceHeight}",
-                    case.finalHeight,
-                    requestedHeight.takeIf { it > 0 } ?: capped.height
-                )
-                assertTrue(
-                    "${case.sourceWidth}×${case.sourceHeight} must fit 600 KiB, got ${capped.byteCount}",
-                    capped.byteCount <= MAX_BITMAP_BYTES
-                )
-            } finally {
-                unmockkStatic(Bitmap::class)
+    /**
+     * Stub decode so the bounds pass reports [sourceWidth]×[sourceHeight] and the sampled pass
+     * returns [decoded], recording the sample size it was asked for.
+     */
+    private fun stubSampledDecode(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        decoded: Bitmap,
+        sampleSizes: MutableList<Int>
+    ) {
+        every { BitmapFactory.decodeByteArray(any(), any(), any(), any()) } answers {
+            val options = invocation.args[3] as BitmapFactory.Options
+            if (options.inJustDecodeBounds) {
+                options.outWidth = sourceWidth
+                options.outHeight = sourceHeight
+                null
+            } else {
+                sampleSizes.add(options.inSampleSize)
+                decoded
             }
+        }
+    }
+
+    @Test
+    fun `a large image is downsampled while decoding, then cropped and scaled to the card`() {
+        // 4000×3000 crops to 4000×2000; sampling by 8 gives 500×375, whose crop is 500×250.
+        val sampleSizes = mutableListOf<Int>()
+        val decoded = bitmapOf(500, 375)
+        stubSampledDecode(4000, 3000, decoded, sampleSizes)
+        val cropped = bitmapOf(500, 250)
+        val scaled = bitmapOf().apply { every { byteCount } returns MAX_BITMAP_BYTES }
+        val crops = mutableListOf<List<Int>>()
+        mockkStatic(Bitmap::class)
+        try {
+            every { Bitmap.createBitmap(decoded, any(), any(), any(), any()) } answers {
+                crops.add(invocation.args.drop(1).map { it as Int })
+                cropped
+            }
+            every {
+                Bitmap.createScaledBitmap(cropped, TARGET_WIDTH_PX, TARGET_HEIGHT_PX, any())
+            } returns scaled
+
+            val result = CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
+
+            assertEquals(listOf(8), sampleSizes)
+            assertEquals(
+                "centered 2:1 crop of the sampled image",
+                listOf(listOf(0, 62, 500, 250)),
+                crops
+            )
+            assertTrue(result === scaled)
+            io.mockk.verify { decoded.recycle() }
+            io.mockk.verify { cropped.recycle() }
+            io.mockk.verify(exactly = 0) { scaled.recycle() }
+        } finally {
+            unmockkStatic(Bitmap::class)
+        }
+    }
+
+    @Test
+    fun `a portrait image is cropped to the middle of its height`() {
+        val sampleSizes = mutableListOf<Int>()
+        val decoded = bitmapOf(600, 1200)
+        stubSampledDecode(600, 1200, decoded, sampleSizes)
+        val cropped = bitmapOf(600, 300)
+        val crops = mutableListOf<List<Int>>()
+        mockkStatic(Bitmap::class)
+        try {
+            every { Bitmap.createBitmap(decoded, any(), any(), any(), any()) } answers {
+                crops.add(invocation.args.drop(1).map { it as Int })
+                cropped
+            }
+            every {
+                Bitmap.createScaledBitmap(any(), any(), any(), any())
+            } returns bitmapOf()
+
+            CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
+
+            // The 600×300 crop is under twice the target, so no sampling.
+            assertEquals(listOf(1), sampleSizes)
+            assertEquals(listOf(listOf(0, 450, 600, 300)), crops)
+        } finally {
+            unmockkStatic(Bitmap::class)
+        }
+    }
+
+    @Test
+    fun `a small image at the card ratio is neither cropped nor scaled up`() {
+        val sampleSizes = mutableListOf<Int>()
+        val decoded = bitmapOf(200, 100)
+        stubSampledDecode(200, 100, decoded, sampleSizes)
+        mockkStatic(Bitmap::class)
+        try {
+            val result = CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
+
+            assertTrue(result === decoded)
+            io.mockk.verify(exactly = 0) {
+                Bitmap.createBitmap(any<Bitmap>(), any(), any(), any(), any())
+            }
+            io.mockk.verify(exactly = 0) { Bitmap.createScaledBitmap(any(), any(), any(), any()) }
+            io.mockk.verify(exactly = 0) { decoded.recycle() }
+        } finally {
+            unmockkStatic(Bitmap::class)
+        }
+    }
+
+    @Test
+    fun `an extreme aspect ratio decodes only the crop region, never the whole image`() {
+        // 600×30000 crops to a centered 600×300; a whole decode would be 18M pixels (~72 MB).
+        val regions = mutableListOf<Pair<List<Int>, Int>>()
+        val decoder = stubRegionDecode(600, 30000, bitmapOf(), regions)
+
+        val result = CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
+
+        assertEquals(listOf(listOf(0, 14850, 600, 15150) to 1), regions)
+        assertTrue(result != null)
+        io.mockk.verify(exactly = 0) {
+            BitmapFactory.decodeByteArray(
+                any(),
+                any(),
+                any(),
+                match { !it.inJustDecodeBounds }
+            )
+        }
+        io.mockk.verify { decoder.recycle() }
+    }
+
+    @Test
+    fun `below Android 12 the region decoder opens through the non-shareable overload`() {
+        // Below S, the three-argument newInstance does not exist; the deprecated four-argument
+        // overload is used, with isShareable false since the bytes are not kept.
+        setFinalStatic(Build.VERSION::class.java.getField("SDK_INT"), Build.VERSION_CODES.R)
+        val regions = mutableListOf<Pair<List<Int>, Int>>()
+        val decoder = stubRegionDecode(600, 30000, bitmapOf(), regions)
+        @Suppress("DEPRECATION")
+        every {
+            BitmapRegionDecoder.newInstance(any<ByteArray>(), any(), any(), any())
+        } returns decoder
+
+        CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
+
+        assertEquals(listOf(listOf(0, 14850, 600, 15150) to 1), regions)
+        @Suppress("DEPRECATION")
+        io.mockk.verify { BitmapRegionDecoder.newInstance(any<ByteArray>(), 0, any(), false) }
+        io.mockk.verify(exactly = 0) {
+            BitmapRegionDecoder.newInstance(any<ByteArray>(), any(), any())
+        }
+    }
+
+    @Test
+    fun `a large image decodes its crop region at the crop's sample size`() {
+        // 4000×3000 crops to 4000×2000 at y=500; 4000×2000 samples by 8 to 500×250.
+        val regions = mutableListOf<Pair<List<Int>, Int>>()
+        stubRegionDecode(4000, 3000, bitmapOf(), regions)
+
+        CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
+
+        assertEquals(listOf(listOf(0, 500, 4000, 2500) to 8), regions)
+    }
+
+    @Test
+    fun `without a region decoder the whole-image decode is held to the pixel budget`() {
+        // No region decoder (the default stub): 600×30000 is 18M pixels, so the sample size is
+        // raised from the crop's 1 to 4, giving 150×7500 = 1.1M pixels.
+        val sampleSizes = mutableListOf<Int>()
+        stubSampledDecode(600, 30000, bitmapOf(), sampleSizes)
+
+        CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
+
+        assertEquals(listOf(4), sampleSizes)
+    }
+
+    @Test
+    fun `a region that cannot be decoded falls back to the whole image`() {
+        val regions = mutableListOf<Pair<List<Int>, Int>>()
+        val decoder = stubRegionDecode(1024, 512, null, regions)
+        every { decoder.decodeRegion(any(), any()) } throws IllegalArgumentException("bad region")
+        val sampleSizes = mutableListOf<Int>()
+        val whole = bitmapOf()
+        stubSampledDecode(1024, 512, whole, sampleSizes)
+
+        val result = CarouselImageLoader.loadOne(TAG, card(1, downloadableUrl()))
+
+        assertEquals(listOf(2), sampleSizes)
+        assertTrue(result === whole)
+        io.mockk.verify { decoder.recycle() }
+    }
+
+    @Test
+    fun `sampleSizeForPixelBudget picks the smallest power of two within the budget`() {
+        fun budget(width: Int, height: Int) =
+            CarouselImageLoader.sampleSizeForPixelBudget(width, height, MAX_FULL_DECODE_PIXELS)
+
+        assertEquals("exactly at the budget", 1, budget(2048, 1024))
+        assertEquals("one column over", 2, budget(2049, 1024))
+        assertEquals(4, budget(600, 30000))
+        assertEquals(4, budget(4000, 4000))
+    }
+
+    @Test
+    fun `a cropped card is cached so a card change reuses it`() {
+        val sampleSizes = mutableListOf<Int>()
+        val decoded = bitmapOf(1000, 1000)
+        stubSampledDecode(1000, 1000, decoded, sampleSizes)
+        val scaled = bitmapOf()
+        mockkStatic(Bitmap::class)
+        try {
+            every {
+                Bitmap.createBitmap(any<Bitmap>(), any(), any(), any(), any())
+            } returns bitmapOf(1000, 500)
+            every { Bitmap.createScaledBitmap(any(), any(), any(), any()) } returns scaled
+
+            CarouselImageLoader.loadAll(TAG, listOf(card(1, downloadableUrl())))
+            val again = CarouselImageLoader.loadAll(TAG, listOf(card(1, failingUrl())))
+
+            assertTrue(
+                "the cropped card is what gets cached",
+                CarouselImageLoader.get(TAG, 1) === scaled
+            )
+            assertEquals(mapOf(1 to scaled), again)
+            assertEquals("the second load never decodes", 1, sampleSizes.size)
+        } finally {
+            unmockkStatic(Bitmap::class)
         }
     }
 
     @Test
     fun `capToBudget leaves a bitmap already under budget untouched`() {
         val source = mockk<Bitmap>(relaxed = true)
-        every { source.byteCount } returns 611_524
+        every { source.byteCount } returns MAX_BITMAP_BYTES
 
         val capped = capToBudget(source, position = 1)
 
@@ -571,9 +879,9 @@ internal class CarouselImageLoaderTest : BaseTest() {
         every { source.height } returns 500
         every { source.byteCount } returns 1_000_000
         val scaled = mockk<Bitmap>(relaxed = true)
-        every { scaled.width } returns 391
-        every { scaled.height } returns 391
-        every { scaled.byteCount } returns 611_524
+        every { scaled.width } returns 296
+        every { scaled.height } returns 296
+        every { scaled.byteCount } returns 296 * 296 * 4
 
         var requestedWidth = 0
         var requestedHeight = 0
@@ -590,8 +898,8 @@ internal class CarouselImageLoaderTest : BaseTest() {
             val capped = capToBudget(source, position = 1)
 
             assertTrue(capped === scaled)
-            assertEquals("a 500×500 source shrinks to 391 wide", 391, requestedWidth)
-            assertEquals("a 500×500 source shrinks to 391 tall", 391, requestedHeight)
+            assertEquals("a 500×500 source shrinks to 296 wide", 296, requestedWidth)
+            assertEquals("a 500×500 source shrinks to 296 tall", 296, requestedHeight)
             io.mockk.verify { source.recycle() }
         } finally {
             unmockkStatic(Bitmap::class)
@@ -605,7 +913,7 @@ internal class CarouselImageLoaderTest : BaseTest() {
         val source = mockk<Bitmap>(relaxed = true)
         every { source.width } returns 100_000
         every { source.height } returns 2
-        // Above the 600 KiB budget, so the scale path runs.
+        // Above the budget, so the scale path runs.
         every { source.byteCount } returns 100_000 * 2 * 4
         val scaled = mockk<Bitmap>(relaxed = true)
         every { scaled.byteCount } returns 1024
@@ -768,7 +1076,7 @@ internal class CarouselImageLoaderTest : BaseTest() {
     fun `loadAll keeps the other cards when one image cannot be decoded`() {
         // Card 1 decodes; card 2's bounds pass reports an unusable size. Position is keyed off the
         // sampled options, so a single stub serves both cards without any call ordering.
-        val bitmap = mockk<Bitmap>(relaxed = true)
+        val bitmap = bitmapOf()
         val undecodable = mockk<URL>(relaxed = true).apply {
             every { protocol } returns "https"
             every { openConnection() } returns mockk<URLConnection>(relaxed = true).apply {
