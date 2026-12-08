@@ -15,6 +15,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.klaviyo.analytics.model.Profile
 import com.klaviyo.analytics.state.State
+import com.klaviyo.core.MissingRegistration
 import com.klaviyo.core.Registry
 import com.klaviyo.core.auth.AuthTokenException
 import com.klaviyo.core.auth.AuthTokenManager
@@ -437,6 +438,24 @@ class KlaviyoWebViewClientTest : BaseTest() {
         assertEquals(0, staticClock.scheduledTasks.size)
         verifyDestroy()
         assertNull(client.getWebView())
+    }
+
+    @Test
+    fun `a failure while releasing the unloaded webview is logged instead of crashing`() {
+        every { mockConfig.apiKey } throws MissingAPIKey()
+        // Cleanup that throws, as stopping observers did before Klaviyo.initialize (#716)
+        val cleanupFailure = MissingRegistration(State::class.java)
+        every { mockObserverCollection.stopObservers() } throws cleanupFailure
+        val posted = ArrayDeque<() -> Unit>()
+        every { mockThreadHelper.runOnUiThread(any()) } answers { posted.add(firstArg()) }
+        val client = KlaviyoWebViewClient()
+
+        client.initializeWebView()
+        dispatcher.scheduler.advanceUntilIdle()
+        while (posted.isNotEmpty()) posted.removeFirst().invoke()
+
+        verify { spyLog.error(any(), any<MissingAPIKey>()) }
+        verify { spyLog.error(any(), any<MissingRegistration>()) }
     }
 
     @Test
