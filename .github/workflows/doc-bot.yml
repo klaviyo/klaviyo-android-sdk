@@ -120,7 +120,8 @@ jobs:
           event_version=$(redirect_version docs/index.html)
           master_version=$(redirect_version "$master_index")
           newest=$(printf '%s\n%s\n' "$event_version" "$master_version" | sed '/^$/d' | sort -V | tail -n 1)
-          if [ -n "$master_version" ] && [ "$master_version" = "$newest" ] && [ "$master_version" != "$event_version" ]; then
+          if [ -n "$master_version" ] && [ "$master_version" = "$newest" ] && [ "$master_version" != "$event_version" ] \
+            && [ -f "docs-branch/docs/$master_version/index.html" ]; then
             cp "$master_index" docs-branch/docs/index.html
           else
             cp docs/index.html docs-branch/docs/index.html
