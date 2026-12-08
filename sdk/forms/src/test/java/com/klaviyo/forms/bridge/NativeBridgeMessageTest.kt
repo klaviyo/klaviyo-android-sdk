@@ -676,6 +676,14 @@ class NativeBridgeMessageTest : BaseTest() {
     }
 
     @Test
+    fun `forms data readiness message decodes without a payload`() {
+        assertEquals(
+            NativeBridgeMessage.FormsDataLoaded,
+            NativeBridgeMessage.decodeWebviewMessage("""{"type":"formsDataLoaded"}""")
+        )
+    }
+
+    @Test
     fun `test decodeWebviewMessage decodes formWillOpenQuery with all fields`() {
         val message = """
             {"type": "formWillOpenQuery", "data": {"formId": "abc123", "formName": "My Form", "formType": "POPUP"}}
@@ -721,6 +729,10 @@ class NativeBridgeMessageTest : BaseTest() {
                 [
                   {
                     "type": "handShook",
+                    "version": 1
+                  },
+                  {
+                    "type": "formsDataLoaded",
                     "version": 1
                   },
                   {
