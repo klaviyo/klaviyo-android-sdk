@@ -25,6 +25,7 @@ import com.klaviyo.core.Registry
 import com.klaviyo.core.auth.AuthTokenException
 import com.klaviyo.core.auth.AuthTokenManager
 import com.klaviyo.core.config.Clock
+import com.klaviyo.core.config.MissingAPIKey
 import com.klaviyo.core.safeCall
 import com.klaviyo.core.safeLaunch
 import com.klaviyo.core.utils.WeakReferenceDelegate
@@ -82,7 +83,70 @@ internal class KlaviyoWebViewClient(
     private var onFailure: InAppFormsFailureHandler? = null
     private var handshakeCompleted = false
 
+    private var formsDataLoaded = false
+    private var pendingForm: PendingForm? = null
+    private var companyId: String? = null
+
+    private val configuredCompanyId: String?
+        get() = try {
+            Registry.config.apiKey
+        } catch (_: MissingAPIKey) {
+            null
+        }
+
+    private data class PendingForm(val formId: String, val arrivedAt: Long, val generation: Long)
+
     private val scope = CoroutineScope(SupervisorJob() + Registry.dispatcher)
+
+    override fun openForm(formId: String) {
+        if (formId.isBlank()) {
+            Registry.log.warning("Cannot open a form with a blank ID.")
+            return
+        }
+        val expectedView = webView ?: run {
+            Registry.log.warning("Cannot open a form without an active Forms runtime.")
+            return
+        }
+        val request = PendingForm(
+            formId,
+            Registry.clock.monotonicTimeMillis(),
+            Registry.get<State>().bufferedEventGeneration
+        )
+        Registry.threadHelper.runOnUiThread {
+            if (webView !== expectedView || companyId == null || companyId != configuredCompanyId ||
+                request.generation != Registry.get<State>().bufferedEventGeneration
+            ) {
+                Registry.log.debug("Discarding manual form request from a retired context.")
+            } else if (formsDataLoaded) {
+                Registry.get<JsBridge>().openForm(request.formId)
+            } else if (eventReplayWindow.isPositive()) {
+                pendingForm = request
+            } else {
+                Registry.log.debug("Skipping manual form request while Forms data loads.")
+            }
+        }
+    }
+
+    override fun onFormsDataLoaded() {
+        val expectedView = webView ?: return
+        Registry.threadHelper.runOnUiThread {
+            if (webView !== expectedView || companyId == null || companyId != configuredCompanyId) {
+                return@runOnUiThread
+            }
+            formsDataLoaded = true
+            val pending = pendingForm
+            pendingForm = null
+            pending?.let {
+                if (it.generation == Registry.get<State>().bufferedEventGeneration &&
+                    Registry.clock.monotonicTimeMillis() - it.arrivedAt < eventReplayWindow.inWholeMilliseconds
+                ) {
+                    Registry.get<JsBridge>().openForm(it.formId)
+                } else {
+                    Registry.log.debug("Discarding expired manual form request or retired context.")
+                }
+            }
+        }
+    }
 
     /**
      * Initialize a webview instance, with protection against duplication
@@ -104,6 +168,9 @@ internal class KlaviyoWebViewClient(
         onFailure = config.onFailure
         eventReplayWindow = config.getEventReplayWindow()
         handshakeCompleted = false
+        formsDataLoaded = false
+        pendingForm = null
+        companyId = configuredCompanyId
         val webView = KlaviyoWebView().also { this.webView = it }
         val loadTimeout = config.getLoadTimeout()?.inWholeMilliseconds
             ?: Registry.config.networkTimeout.toLong()
@@ -158,7 +225,7 @@ internal class KlaviyoWebViewClient(
      *  e.g. when forms are registered before [com.klaviyo.analytics.Klaviyo.initialize]
      */
     private fun loadTemplate(webView: KlaviyoWebView, token: String?, loadTimeout: Long) {
-        val companyId = Registry.config.apiKey
+        val loadedCompanyId = Registry.config.apiKey
         val nativeBridge = Registry.get<NativeBridge>()
         val jsBridge = Registry.get<JsBridge>()
         val handshake: List<HandshakeSpec> = nativeBridge.handshake + jsBridge.handshake
@@ -169,7 +236,7 @@ internal class KlaviyoWebViewClient(
         val klaviyoJsUrl = Registry.config.baseCdnUrl.toUri()
             .buildUpon()
             .path("onsite/js/klaviyo.js")
-            .appendQueryParameter("company_id", companyId)
+            .appendQueryParameter("company_id", loadedCompanyId)
             .appendQueryParameter("env", "in-app")
             .appendAssetSource()
             .build()
@@ -199,6 +266,7 @@ internal class KlaviyoWebViewClient(
         handshakeTimer = Registry.clock.schedule(
             loadTimeout
         ) { failLoad(webView, "IAF WebView Aborted: Timeout waiting for Klaviyo.js") }
+        companyId = loadedCompanyId
         webView.loadTemplate(partialHtml, this, nativeBridge.forWebView(webView))
     }
 
@@ -328,6 +396,9 @@ internal class KlaviyoWebViewClient(
         this.webView = null
         onFailure = null
         handshakeCompleted = false
+        formsDataLoaded = false
+        pendingForm = null
+        companyId = null
         loadJob?.cancel()
         loadJob = null
         handshakeTimer?.cancel()
