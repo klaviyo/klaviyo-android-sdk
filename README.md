@@ -109,10 +109,10 @@ The sample app serves as both a reference implementation and a testing tool for 
       ```kotlin
       // build.gradle.kts
       dependencies {
-          implementation("com.github.klaviyo.klaviyo-android-sdk:analytics:4.6.1")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.6.1")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:forms:4.6.1")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:location:4.6.1")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:analytics:4.6.2")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.6.2")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:forms:4.6.2")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:location:4.6.2")
       }
       ```
    </details>
@@ -123,10 +123,10 @@ The sample app serves as both a reference implementation and a testing tool for 
       ```groovy
        // build.gradle
        dependencies {
-           implementation "com.github.klaviyo.klaviyo-android-sdk:analytics:4.6.1"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.6.1"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:forms:4.6.1"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:location:4.6.1"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:analytics:4.6.2"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.6.2"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:forms:4.6.2"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:location:4.6.2"
        }
       ```
    </details>
