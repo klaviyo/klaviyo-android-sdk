@@ -24,6 +24,7 @@ import com.klaviyo.core.safeCall
 import com.klaviyo.core.safeLaunch
 import com.klaviyo.core.utils.WeakReferenceDelegate
 import com.klaviyo.core.utils.startActivityIfResolved
+import com.klaviyo.forms.InAppFormsConfig
 import com.klaviyo.forms.bridge.DeviceInfoProvider
 import com.klaviyo.forms.bridge.HandshakeSpec
 import com.klaviyo.forms.bridge.JsBridge
@@ -70,6 +71,8 @@ internal class KlaviyoWebViewClient(
      */
     private var loadJob: Job? = null
 
+    private var eventReplayWindow = InAppFormsConfig.DEFAULT_EVENT_REPLAY_WINDOW
+
     private val scope = CoroutineScope(SupervisorJob() + Registry.dispatcher)
 
     /**
@@ -89,6 +92,10 @@ internal class KlaviyoWebViewClient(
         }
 
         val webView = KlaviyoWebView().also { this.webView = it }
+        val config = Registry.getOrNull<InAppFormsConfig>() ?: InAppFormsConfig()
+        eventReplayWindow = config.getEventReplayWindow()
+        val loadTimeout = config.getLoadTimeout()?.inWholeMilliseconds
+            ?: Registry.config.networkTimeout.toLong()
         isInitialized.value = true
         loadJob?.cancel()
         loadJob = scope.safeLaunch {
@@ -99,7 +106,7 @@ internal class KlaviyoWebViewClient(
                     if (this@KlaviyoWebViewClient.webView !== webView) return@safeCall
 
                     try {
-                        loadTemplate(webView, token)
+                        loadTemplate(webView, token, loadTimeout)
                     } catch (e: KlaviyoException) {
                         Registry.log.warning(
                             "In-App Forms not loaded. Call registerForInAppForms again after Klaviyo.initialize.",
@@ -141,7 +148,7 @@ internal class KlaviyoWebViewClient(
      * @throws com.klaviyo.core.config.MissingAPIKey before doing anything else if the SDK has no API key,
      *  e.g. when forms are registered before [com.klaviyo.analytics.Klaviyo.initialize]
      */
-    private fun loadTemplate(webView: KlaviyoWebView, token: String?) {
+    private fun loadTemplate(webView: KlaviyoWebView, token: String?, loadTimeout: Long) {
         val companyId = Registry.config.apiKey
         val nativeBridge = Registry.get<NativeBridge>()
         val jsBridge = Registry.get<JsBridge>()
@@ -182,7 +189,7 @@ internal class KlaviyoWebViewClient(
         webView.loadTemplate(partialHtml, this, nativeBridge)
         handshakeTimer?.cancel()
         handshakeTimer = Registry.clock.schedule(
-            Registry.config.networkTimeout.toLong(),
+            loadTimeout,
             ::onJsHandshakeTimeout
         )
     }
@@ -195,7 +202,10 @@ internal class KlaviyoWebViewClient(
      * When the webview has loaded klaviyo.js, we can cancel the timeout
      */
     override fun onJsHandshakeCompleted() {
-        Registry.get<JsBridgeObserverCollection>().startObservers(NativeBridgeMessage.HandShook)
+        Registry.get<JsBridgeObserverCollection>().startObservers(
+            NativeBridgeMessage.HandShook,
+            eventReplayWindow
+        )
         handshakeTimer?.cancel()
         handshakeTimer = null
     }
