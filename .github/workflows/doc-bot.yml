@@ -112,8 +112,19 @@ jobs:
           fi
           rsync -a --delete "docs/$version/" "docs-branch/docs/$version/"
           rsync -a --exclude "/$version/" --exclude "/index.html" docs/ docs-branch/docs/
+
+          redirect_version() { sed -nE 's#.*url=\./([^/]+)/index\.html.*#\1#p' "$1" | head -n 1; }
+          master_index="$RUNNER_TEMP/master-index.html"
           gh api "repos/$GITHUB_REPOSITORY/contents/docs/index.html?ref=master" \
-            -H "Accept: application/vnd.github.raw" > docs-branch/docs/index.html
+            -H "Accept: application/vnd.github.raw" > "$master_index" || true
+          event_version=$(redirect_version docs/index.html)
+          master_version=$(redirect_version "$master_index")
+          newest=$(printf '%s\n%s\n' "$event_version" "$master_version" | sed '/^$/d' | sort -V | tail -n 1)
+          if [ -n "$master_version" ] && [ "$master_version" = "$newest" ] && [ "$master_version" != "$event_version" ]; then
+            cp "$master_index" docs-branch/docs/index.html
+          else
+            cp docs/index.html docs-branch/docs/index.html
+          fi
 
       - name: Commit and push documentation
         id: push
