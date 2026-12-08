@@ -15,6 +15,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER
 import androidx.webkit.WebViewFeature.isFeatureSupported
 import com.klaviyo.analytics.state.State
+import com.klaviyo.core.KlaviyoException
 import com.klaviyo.core.Registry
 import com.klaviyo.core.auth.AuthTokenException
 import com.klaviyo.core.auth.AuthTokenManager
@@ -85,14 +86,16 @@ internal class KlaviyoWebViewClient() : AndroidWebViewClient(), WebViewClient, J
         loadJob = scope.safeLaunch {
             val token = awaitInitialToken()
             Registry.threadHelper.runOnUiThread {
-                // Posted to the main looper, outside safeLaunch's handler, so the whole block needs its own
-                // error boundary. The inner safeCall is deliberate: its result decides whether to clean up.
+                // Posted to the main looper, outside safeLaunch's handler, so the whole block needs its own error boundary
                 safeCall {
                     if (this@KlaviyoWebViewClient.webView !== webView) return@safeCall
 
-                    if (safeCall { loadTemplate(webView, token) } == null) {
+                    try {
+                        loadTemplate(webView, token)
+                    } catch (e: KlaviyoException) {
                         Registry.log.warning(
-                            "In-App Forms not loaded. Call registerForInAppForms again after Klaviyo.initialize."
+                            "In-App Forms not loaded. Call registerForInAppForms again after Klaviyo.initialize.",
+                            e
                         )
                         // Release the unloaded webview so the next registerForInAppForms creates a fresh one
                         destroyWebView()

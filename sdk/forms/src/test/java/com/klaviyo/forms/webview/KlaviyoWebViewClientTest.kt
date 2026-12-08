@@ -433,8 +433,7 @@ class KlaviyoWebViewClientTest : BaseTest() {
 
         verify(exactly = 0) { mockAssets.open(any()) }
         verify(exactly = 0) { anyConstructed<KlaviyoWebView>().loadTemplate(any(), any(), any()) }
-        verify { spyLog.error(any(), any<MissingAPIKey>()) }
-        verify { spyLog.warning(any(), any()) }
+        verify { spyLog.warning(any(), any<MissingAPIKey>()) }
         assertEquals(0, staticClock.scheduledTasks.size)
         verifyDestroy()
         assertNull(client.getWebView())
@@ -454,7 +453,7 @@ class KlaviyoWebViewClientTest : BaseTest() {
         dispatcher.scheduler.advanceUntilIdle()
         while (posted.isNotEmpty()) posted.removeFirst().invoke()
 
-        verify { spyLog.error(any(), any<MissingAPIKey>()) }
+        verify { spyLog.warning(any(), any<MissingAPIKey>()) }
         verify { spyLog.error(any(), any<MissingRegistration>()) }
     }
 
