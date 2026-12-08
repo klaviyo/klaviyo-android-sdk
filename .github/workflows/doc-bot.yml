@@ -111,7 +111,9 @@ jobs:
             exit 1
           fi
           rsync -a --delete "docs/$version/" "docs-branch/docs/$version/"
-          rsync -a --exclude "/$version/" docs/ docs-branch/docs/
+          rsync -a --exclude "/$version/" --exclude "/index.html" docs/ docs-branch/docs/
+          gh api "repos/$GITHUB_REPOSITORY/contents/docs/index.html?ref=master" \
+            -H "Accept: application/vnd.github.raw" > docs-branch/docs/index.html
 
       - name: Commit and push documentation
         id: push
