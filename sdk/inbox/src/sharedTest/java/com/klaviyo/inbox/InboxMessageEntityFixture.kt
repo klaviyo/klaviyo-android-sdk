@@ -5,9 +5,9 @@ package com.klaviyo.inbox
  * sets, so each test overrides only the fields it asserts on.
  */
 internal fun inboxMessageEntity(
-    transmissionId: String = "tm-1",
+    id: String = "tm-1",
     companyId: String = "company",
-    title: String? = "Title $transmissionId",
+    title: String? = "Title $id",
     body: String? = null,
     defaultDestination: InboxRecordDestination = InboxRecordDestination("open_app", null),
     mediaUrl: String? = null,
@@ -24,22 +24,23 @@ internal fun inboxMessageEntity(
     expiresAt: Long? = null,
     updatedAt: Long? = null
 ) = InboxMessageEntity(
-    transmissionId = transmissionId,
+    id = id,
     companyId = companyId,
+    type = InboxMessageEntity.TYPE_PUSH,
+    delivery = InboxMessageEntity.DELIVERY_CAPTURED,
     title = title,
     body = body,
     defaultDestination = defaultDestination,
     mediaUrl = mediaUrl,
     mediaType = mediaType,
-    customData = customData,
-    actions = actions,
     sentAt = sentAt,
-    collapseId = collapseId,
-    badge = badge,
     receivedAt = receivedAt,
     attributionJson = attributionJson,
     isRead = isRead,
     isArchived = isArchived,
     expiresAt = expiresAt,
-    updatedAt = updatedAt
+    updatedAt = updatedAt,
+    contentJson = InboxPushContentCodec.encode(
+        InboxPushContent(customData, actions, collapseId, badge)
+    )
 )

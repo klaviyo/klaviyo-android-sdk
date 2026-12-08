@@ -48,31 +48,37 @@ internal object InboxPushNormalizer {
         if (!isKlaviyoNotification) return null
 
         val tracking = parseTracking(data[Constants.TRACKING_PARAMETER])
-        val transmissionId = tracking?.optNonBlankString(TRANSMISSION_ID_KEY) ?: return null
+        val id = tracking?.optNonBlankString(TRANSMISSION_ID_KEY) ?: return null
         val companyId = tracking.optNonBlankString(COMPANY_ID_KEY) ?: return null
         val sentAt = Registry.clock.parseRfc3339(tracking.optNonBlankString(TIMESTAMP_KEY))
         if (sentAt == null) {
             Registry.log.warning(
-                "Skipping inbox capture of push $transmissionId: missing or invalid timestamp"
+                "Skipping inbox capture of push $id: missing or invalid timestamp"
             )
             return null
         }
 
+        val content = InboxPushContent(
+            customData = keyValuePairs.orEmpty(),
+            actions = actionButtons.orEmpty().map { it.toRecordAction() },
+            collapseId = notificationTag,
+            badge = data[BADGE_KEY]?.trim()?.toIntOrNull()
+        )
+
         return InboxMessageEntity(
-            transmissionId = transmissionId,
+            id = id,
             companyId = companyId,
+            type = InboxMessageEntity.TYPE_PUSH,
+            delivery = InboxMessageEntity.DELIVERY_CAPTURED,
             title = title,
             body = body,
             defaultDestination = tapDestination.toRecordDestination(),
             mediaUrl = imageUrl?.toString(),
             mediaType = data[IMAGE_TYPE_KEY]?.takeIf { it.isNotBlank() },
-            customData = keyValuePairs.orEmpty(),
-            actions = actionButtons.orEmpty().map { it.toRecordAction() },
             sentAt = sentAt,
-            collapseId = notificationTag,
-            badge = data[BADGE_KEY]?.trim()?.toIntOrNull(),
             receivedAt = receivedAt,
-            attributionJson = tracking.toString()
+            attributionJson = tracking.toString(),
+            contentJson = InboxPushContentCodec.encode(content)
         )
     }
 

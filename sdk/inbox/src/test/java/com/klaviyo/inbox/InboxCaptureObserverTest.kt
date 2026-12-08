@@ -32,7 +32,7 @@ import org.junit.Test
 internal class InboxCaptureObserverTest : BaseTest() {
 
     /**
-     * Deduplicates on [InboxMessageEntity.transmissionId], as the store does
+     * Deduplicates on [InboxMessageEntity.id], as the store does
      */
     private class FakeInboxRepository : InboxRepository {
         val records = mutableMapOf<String, InboxMessageEntity>()
@@ -41,7 +41,7 @@ internal class InboxCaptureObserverTest : BaseTest() {
         override val changes: Flow<Unit> = emptyFlow()
 
         override suspend fun capture(message: InboxMessageEntity): InboxCaptureResult =
-            if (records.putIfAbsent(message.transmissionId, message) == null) {
+            if (records.putIfAbsent(message.id, message) == null) {
                 InboxCaptureResult.CAPTURED
             } else {
                 InboxCaptureResult.DUPLICATE

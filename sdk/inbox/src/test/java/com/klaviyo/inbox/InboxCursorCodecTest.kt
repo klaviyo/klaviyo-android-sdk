@@ -11,7 +11,7 @@ import org.junit.Test
 internal class InboxCursorCodecTest : BaseTest() {
 
     private val last = inboxMessageEntity(
-        transmissionId = "tm-9",
+        id = "tm-9",
         companyId = API_KEY,
         sentAt = 5_000L,
         receivedAt = 6_000L

@@ -2,21 +2,33 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "01fbbf2628c960b346da404fe68a268f",
+    "identityHash": "cc028f6c74616e64d9df05f3a98525b7",
     "entities": [
       {
         "tableName": "inbox_message",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`transmissionId` TEXT NOT NULL, `companyId` TEXT NOT NULL, `title` TEXT, `body` TEXT, `mediaUrl` TEXT, `mediaType` TEXT, `customData` TEXT NOT NULL, `actions` TEXT NOT NULL, `sentAt` INTEGER NOT NULL, `collapseId` TEXT, `badge` INTEGER, `receivedAt` INTEGER NOT NULL, `attributionJson` TEXT, `isRead` INTEGER NOT NULL, `isArchived` INTEGER NOT NULL, `expiresAt` INTEGER, `updatedAt` INTEGER, `defaultDestination_type` TEXT NOT NULL, `defaultDestination_url` TEXT, PRIMARY KEY(`transmissionId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `companyId` TEXT NOT NULL, `type` TEXT NOT NULL, `delivery` TEXT NOT NULL, `title` TEXT, `body` TEXT, `mediaUrl` TEXT, `mediaType` TEXT, `sentAt` INTEGER NOT NULL, `receivedAt` INTEGER NOT NULL, `attributionJson` TEXT, `isRead` INTEGER NOT NULL, `isArchived` INTEGER NOT NULL, `expiresAt` INTEGER, `updatedAt` INTEGER, `contentJson` TEXT NOT NULL, `defaultDestination_type` TEXT NOT NULL, `defaultDestination_url` TEXT, PRIMARY KEY(`id`))",
         "fields": [
           {
-            "fieldPath": "transmissionId",
-            "columnName": "transmissionId",
+            "fieldPath": "id",
+            "columnName": "id",
             "affinity": "TEXT",
             "notNull": true
           },
           {
             "fieldPath": "companyId",
             "columnName": "companyId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "delivery",
+            "columnName": "delivery",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -45,34 +57,10 @@
             "notNull": false
           },
           {
-            "fieldPath": "customData",
-            "columnName": "customData",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "actions",
-            "columnName": "actions",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
             "fieldPath": "sentAt",
             "columnName": "sentAt",
             "affinity": "INTEGER",
             "notNull": true
-          },
-          {
-            "fieldPath": "collapseId",
-            "columnName": "collapseId",
-            "affinity": "TEXT",
-            "notNull": false
-          },
-          {
-            "fieldPath": "badge",
-            "columnName": "badge",
-            "affinity": "INTEGER",
-            "notNull": false
           },
           {
             "fieldPath": "receivedAt",
@@ -111,6 +99,12 @@
             "notNull": false
           },
           {
+            "fieldPath": "contentJson",
+            "columnName": "contentJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
             "fieldPath": "defaultDestination.type",
             "columnName": "defaultDestination_type",
             "affinity": "TEXT",
@@ -126,20 +120,20 @@
         "primaryKey": {
           "autoGenerate": false,
           "columnNames": [
-            "transmissionId"
+            "id"
           ]
         },
         "indices": [
           {
-            "name": "index_inbox_message_companyId_sentAt_transmissionId",
+            "name": "index_inbox_message_companyId_sentAt_id",
             "unique": false,
             "columnNames": [
               "companyId",
               "sentAt",
-              "transmissionId"
+              "id"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_inbox_message_companyId_sentAt_transmissionId` ON `${TABLE_NAME}` (`companyId`, `sentAt`, `transmissionId`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_inbox_message_companyId_sentAt_id` ON `${TABLE_NAME}` (`companyId`, `sentAt`, `id`)"
           }
         ],
         "foreignKeys": []
@@ -148,7 +142,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '01fbbf2628c960b346da404fe68a268f')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'cc028f6c74616e64d9df05f3a98525b7')"
     ]
   }
 }

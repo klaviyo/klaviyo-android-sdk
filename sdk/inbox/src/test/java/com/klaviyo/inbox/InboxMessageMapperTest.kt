@@ -10,7 +10,7 @@ internal class InboxMessageMapperTest {
      * Every field holds a different value, so a swapped pair fails
      */
     private val entity = inboxMessageEntity(
-        transmissionId = "tm-7",
+        id = "tm-7",
         companyId = "company",
         title = "Sale today",
         body = "Everything is 20% off",

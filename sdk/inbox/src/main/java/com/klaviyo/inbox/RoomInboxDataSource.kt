@@ -75,7 +75,7 @@ internal class RoomInboxDataSource(
         val rows = dao().pageNewestFirst(
             companyId,
             query.after?.sentAt,
-            query.after?.transmissionId,
+            query.after?.id,
             query.isRead,
             query.isArchived,
             limit = query.pageSize + 1

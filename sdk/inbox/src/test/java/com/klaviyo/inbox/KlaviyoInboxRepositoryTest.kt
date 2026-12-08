@@ -33,7 +33,7 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
         retentionLimit = RETENTION_LIMIT
     )
     private val message = inboxMessageEntity(
-        transmissionId = "tm-1",
+        id = "tm-1",
         companyId = API_KEY,
         title = "Sale today",
         receivedAt = TIME
@@ -447,7 +447,7 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
 
     @Test
     fun `a page maps rows to public messages and a cursor when more follow`() = runBlocking {
-        val second = message.copy(transmissionId = "tm-2", sentAt = TIME - 1)
+        val second = message.copy(id = "tm-2", sentAt = TIME - 1)
         coEvery { dataSource.fetchPage(any(), any()) } returns
             InboxRecordPage(listOf(message, second), hasMore = true)
 

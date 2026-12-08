@@ -42,14 +42,20 @@ internal class InboxPushNormalizerTest : BaseTest() {
         messageId: String? = FCM_MESSAGE_ID
     ) = remoteMessage(data, messageId).toInboxMessageEntity(receivedAt)
 
+    private fun InboxMessageEntity?.content() = this?.let {
+        InboxPushContentCodec.decode(
+            it.contentJson
+        )
+    }
+
     private fun canonicalWith(vararg changes: Pair<String, String?>) = canonicalPayload().apply {
         changes.forEach { (key, value) -> if (value == null) remove(key) else put(key, value) }
     }
 
     @Test
     fun `canonical payload maps every field`() {
-        val expected = InboxMessageEntity(
-            transmissionId = TRANSMISSION_ID,
+        val expected = inboxMessageEntity(
+            id = TRANSMISSION_ID,
             companyId = COMPANY_ID,
             title = "Sale today",
             body = "Everything is 20% off",
@@ -77,11 +83,10 @@ internal class InboxPushNormalizerTest : BaseTest() {
                     InboxRecordDestination(Constants.ACTION_TYPE_OPEN_APP, null)
                 )
             ),
-            sentAt = SENT_AT_MILLIS,
             collapseId = "sale-tag",
             badge = 3,
             receivedAt = receivedAt,
-            attributionJson = null
+            sentAt = SENT_AT_MILLIS
         )
 
         assertEquals(expected, normalize()?.copy(attributionJson = null))
@@ -155,7 +160,7 @@ internal class InboxPushNormalizerTest : BaseTest() {
 
         val record = normalize(canonicalWith("action_buttons" to buttons))
 
-        assertEquals(listOf("c", "d", "e"), record?.actions?.map { it.id })
+        assertEquals(listOf("c", "d", "e"), record.content()?.actions?.map { it.id })
     }
 
     @Test
@@ -177,16 +182,16 @@ internal class InboxPushNormalizerTest : BaseTest() {
         )
         assertNull(record?.mediaUrl)
         assertNull(record?.mediaType)
-        assertEquals(emptyMap<String, String>(), record?.customData)
-        assertEquals(emptyList<InboxRecordAction>(), record?.actions)
-        assertNull(record?.collapseId)
+        assertEquals(emptyMap<String, String>(), record.content()?.customData)
+        assertEquals(emptyList<InboxRecordAction>(), record.content()?.actions)
+        assertNull(record.content()?.collapseId)
     }
 
     @Test
     fun `malformed key_value_pairs map to empty custom data`() {
         assertEquals(
             emptyMap<String, String>(),
-            normalize(canonicalWith("key_value_pairs" to "{not json"))?.customData
+            normalize(canonicalWith("key_value_pairs" to "{not json")).content()?.customData
         )
     }
 
@@ -228,7 +233,7 @@ internal class InboxPushNormalizerTest : BaseTest() {
 
     @Test
     fun `badge is empty when absent or not a number`() {
-        assertNull(normalize(canonicalWith("notification_count" to null))?.badge)
-        assertNull(normalize(canonicalWith("notification_count" to "lots"))?.badge)
+        assertNull(normalize(canonicalWith("notification_count" to null)).content()?.badge)
+        assertNull(normalize(canonicalWith("notification_count" to "lots")).content()?.badge)
     }
 }

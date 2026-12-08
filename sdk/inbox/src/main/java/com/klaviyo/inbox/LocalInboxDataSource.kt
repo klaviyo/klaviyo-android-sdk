@@ -109,7 +109,7 @@ internal enum class InboxInsertResult {
 /**
  * Where a page starts: just after the message with this send time and ID
  */
-internal data class InboxRecordPosition(val sentAt: Long, val transmissionId: String)
+internal data class InboxRecordPosition(val sentAt: Long, val id: String)
 
 /**
  * @property after Null for the first page

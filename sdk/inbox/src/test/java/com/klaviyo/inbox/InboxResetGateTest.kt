@@ -31,7 +31,7 @@ internal class InboxResetGateTest : BaseTest() {
     }
 
     private fun message(id: String, companyId: String = API_KEY) =
-        inboxMessageEntity(transmissionId = id, companyId = companyId)
+        inboxMessageEntity(id = id, companyId = companyId)
 
     @Test
     fun `a reset clears messages captured under every company`() = runTest {
@@ -271,7 +271,7 @@ internal class FakeInboxDataSource : LocalInboxDataSource {
     override suspend fun insert(message: InboxMessageEntity, retentionLimit: Int): InboxInsertResult {
         calls += "insert"
         insertCount += 1
-        return if (messages.putIfAbsent(message.transmissionId, message) == null) {
+        return if (messages.putIfAbsent(message.id, message) == null) {
             InboxInsertResult.INSERTED
         } else {
             InboxInsertResult.DUPLICATE

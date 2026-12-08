@@ -6,17 +6,22 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * A delivered push, normalized and stored as one row of the inbox table.
+ * One message of the inbox table: an envelope of columns the store queries, sorts or constrains,
+ * plus the content that depends on the message [type], stored as JSON in [contentJson]. A new
+ * content type adds JSON, not columns, so it needs no schema change.
  *
- * The push's `tm` is the primary key, so a repeat delivery of the same push is a conflict
- * rather than a second row, and a server copy of the message maps onto the same row.
+ * The message ID is the primary key, so a repeat delivery of the same message is a conflict
+ * rather than a second row. For a captured push it is the push's `tm`.
  *
- * @property transmissionId The push's `tm`
- * @property companyId The company that sent the push, from `_k.c`
- * @property receivedAt When this device captured the push, in epoch milliseconds
- * @property sentAt Server send time from `_k.timestamp`, in epoch milliseconds. Always present:
- *  a push without a valid timestamp is not captured. It is the sort key.
- * @property badge The push's app-icon badge count, when the payload sets one
+ * @property id The message ID
+ * @property companyId The company that sent the message, from a push's `_k.c`
+ * @property type What kind of content the message carries, one of the `TYPE_*` values. Stored as
+ *  the raw string so a value this SDK version doesn't know still reads back.
+ * @property delivery How the message reached the store, one of the `DELIVERY_*` values
+ * @property contentJson The type-specific content. For [TYPE_PUSH] see [InboxPushContentCodec].
+ * @property receivedAt When this device captured the message, in epoch milliseconds
+ * @property sentAt Server send time in epoch milliseconds, from a push's `_k.timestamp`. Always
+ *  present: a push without a valid timestamp is not captured. It is the sort key.
  * @property attributionJson The full `_k` tracking object with the device push token removed
  * @property expiresAt When the server expires the message, in epoch milliseconds. Null when the
  *  message has no known expiry, such as one captured from a push.
@@ -27,30 +32,33 @@ import androidx.room.PrimaryKey
  */
 @Entity(
     tableName = InboxMessageEntity.TABLE_NAME,
-    indices = [Index(value = ["companyId", "sentAt", "transmissionId"])]
+    indices = [Index(value = ["companyId", "sentAt", "id"])]
 )
 internal data class InboxMessageEntity(
-    @PrimaryKey val transmissionId: String,
+    @PrimaryKey val id: String,
     val companyId: String,
+    val type: String,
+    val delivery: String,
     val title: String?,
     val body: String?,
     @Embedded(prefix = "defaultDestination_") val defaultDestination: InboxRecordDestination,
     val mediaUrl: String?,
     val mediaType: String?,
-    val customData: Map<String, String>,
-    val actions: List<InboxRecordAction>,
     val sentAt: Long,
-    val collapseId: String?,
-    val badge: Int?,
     val receivedAt: Long,
     val attributionJson: String?,
     val isRead: Boolean = false,
     val isArchived: Boolean = false,
     val expiresAt: Long? = null,
-    val updatedAt: Long? = null
+    val updatedAt: Long? = null,
+    val contentJson: String
 ) {
     companion object {
         const val TABLE_NAME = "inbox_message"
+
+        const val TYPE_PUSH = "push"
+
+        const val DELIVERY_CAPTURED = "captured"
     }
 }
 
