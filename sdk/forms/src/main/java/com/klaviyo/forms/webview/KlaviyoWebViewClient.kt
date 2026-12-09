@@ -15,10 +15,12 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER
 import androidx.webkit.WebViewFeature.isFeatureSupported
 import com.klaviyo.analytics.state.State
+import com.klaviyo.core.KlaviyoException
 import com.klaviyo.core.Registry
 import com.klaviyo.core.auth.AuthTokenException
 import com.klaviyo.core.auth.AuthTokenManager
 import com.klaviyo.core.config.Clock
+import com.klaviyo.core.safeCall
 import com.klaviyo.core.safeLaunch
 import com.klaviyo.core.utils.WeakReferenceDelegate
 import com.klaviyo.core.utils.startActivityIfResolved
@@ -84,7 +86,21 @@ internal class KlaviyoWebViewClient() : AndroidWebViewClient(), WebViewClient, J
         loadJob = scope.safeLaunch {
             val token = awaitInitialToken()
             Registry.threadHelper.runOnUiThread {
-                if (this@KlaviyoWebViewClient.webView === webView) loadTemplate(webView, token)
+                // Posted to the main looper, outside safeLaunch's handler, so the whole block needs its own error boundary
+                safeCall {
+                    if (this@KlaviyoWebViewClient.webView !== webView) return@safeCall
+
+                    try {
+                        loadTemplate(webView, token)
+                    } catch (e: KlaviyoException) {
+                        Registry.log.warning(
+                            "In-App Forms not loaded. Call registerForInAppForms again after Klaviyo.initialize.",
+                            e
+                        )
+                        // Release the unloaded webview so the next registerForInAppForms creates a fresh one
+                        destroyWebView()
+                    }
+                }
             }
         }
     }
@@ -113,8 +129,12 @@ internal class KlaviyoWebViewClient() : AndroidWebViewClient(), WebViewClient, J
      * Render the template and load it into [webView]. [token] is seeded only if it is still the
      * manager's current token, so a profile replaced while the token was awaited cannot receive
      * the previous profile's JWT. Must be called on the UI thread.
+     *
+     * @throws com.klaviyo.core.config.MissingAPIKey before doing anything else if the SDK has no API key,
+     *  e.g. when forms are registered before [com.klaviyo.analytics.Klaviyo.initialize]
      */
     private fun loadTemplate(webView: KlaviyoWebView, token: String?) {
+        val companyId = Registry.config.apiKey
         val nativeBridge = Registry.get<NativeBridge>()
         val jsBridge = Registry.get<JsBridge>()
         val handshake: List<HandshakeSpec> = nativeBridge.handshake + jsBridge.handshake
@@ -123,7 +143,7 @@ internal class KlaviyoWebViewClient() : AndroidWebViewClient(), WebViewClient, J
         val klaviyoJsUrl = Registry.config.baseCdnUrl.toUri()
             .buildUpon()
             .path("onsite/js/klaviyo.js")
-            .appendQueryParameter("company_id", Registry.config.apiKey)
+            .appendQueryParameter("company_id", companyId)
             .appendQueryParameter("env", "in-app")
             .appendAssetSource()
             .build()
