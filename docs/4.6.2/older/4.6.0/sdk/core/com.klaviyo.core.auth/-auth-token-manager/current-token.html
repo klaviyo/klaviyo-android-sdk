@@ -1,0 +1,81 @@
+<!doctype html>
+<html class="no-js">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <title>currentToken</title>
+<link href="../../../../images/logo-icon.svg" rel="icon" type="image/svg">    <script>var pathToRoot = "../../../../";</script>
+    <script>document.documentElement.classList.replace("no-js","js");</script>
+    <script>const storage = localStorage.getItem("dokka-dark-mode")
+    if (storage == null) {
+        const osDarkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (osDarkSchemePreferred === true) {
+            document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+    } else {
+        const savedDarkMode = JSON.parse(storage)
+        if(savedDarkMode === true) {
+            document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+    }
+    </script>
+<script type="text/javascript" src="https://unpkg.com/kotlin-playground@1/dist/playground.min.js" async></script>
+<script type="text/javascript" src="../../../../scripts/sourceset_dependencies.js" async></script>
+<link href="../../../../styles/style.css" rel="Stylesheet">
+<link href="../../../../styles/main.css" rel="Stylesheet">
+<link href="../../../../styles/prism.css" rel="Stylesheet">
+<link href="../../../../styles/logo-styles.css" rel="Stylesheet">
+<link href="../../../../styles/font-jb-sans-auto.css" rel="Stylesheet">
+<script type="text/javascript" src="../../../../scripts/clipboard.js" async></script>
+<script type="text/javascript" src="../../../../scripts/navigation-loader.js" async></script>
+<script type="text/javascript" src="../../../../scripts/platform-content-handler.js" async></script>
+<script type="text/javascript" src="../../../../scripts/main.js" defer></script>
+<script type="text/javascript" src="../../../../scripts/prism.js" async></script>
+<script type="text/javascript" src="../../../../scripts/symbol-parameters-wrapper_deferred.js" defer></script></head>
+<body>
+    <div class="root">
+<nav class="navigation" id="navigation-wrapper">
+    <div class="navigation--inner">
+        <div class="navigation-title">
+            <button class="menu-toggle" id="menu-toggle" type="button">toggle menu</button>
+            <div class="library-name">
+<a class="library-name--link" href="../../../../index.html">
+                            klaviyo-android-sdk
+                    </a>            </div>
+            <div class="library-version">
+<dokka-template-command data="{&quot;@class&quot;:&quot;org.jetbrains.dokka.base.templating.ReplaceVersionsCommand&quot;,&quot;location&quot;:&quot;com.klaviyo.core.auth/-auth-token-manager/current-token.html&quot;}"><div class="versions-dropdown">
+  <div class="versions-dropdown-button">4.6.0</div>
+  <div class="versions-dropdown-data"><a href="../../../../../../sdk/core/com.klaviyo.core.auth/-auth-token-manager/current-token.html">4.6.2</a><a href="../../../../../4.6.1/sdk/core/com.klaviyo.core.auth/-auth-token-manager/current-token.html">4.6.1</a><a href="current-token.html">4.6.0</a><a href="../../../../../../not-found-version.html?v=4.5.2">4.5.2</a><a href="../../../../../../not-found-version.html?v=4.5.1">4.5.1</a><a href="../../../../../../not-found-version.html?v=4.5.0">4.5.0</a><a href="../../../../../../not-found-version.html?v=4.4.1">4.4.1</a><a href="../../../../../../not-found-version.html?v=4.3.2">4.3.2</a><a href="../../../../../../not-found-version.html?v=4.3.1">4.3.1</a><a href="../../../../../../not-found-version.html?v=4.3.0">4.3.0</a><a href="../../../../../../not-found-version.html?v=4.2.0">4.2.0</a><a href="../../../../../../not-found-version.html?v=4.1.0">4.1.0</a><a href="../../../../../../not-found-version.html?v=4.0.0">4.0.0</a><a href="../../../../../../not-found-version.html?v=3.3.1">3.3.1</a><a href="../../../../../../not-found-version.html?v=3.3.0">3.3.0</a><a href="../../../../../../not-found-version.html?v=3.2.0">3.2.0</a><a href="../../../../../../not-found-version.html?v=3.0.3">3.0.3</a><a href="../../../../../../not-found-version.html?v=3.0.2">3.0.2</a><a href="../../../../../../not-found-version.html?v=3.0.0">3.0.0</a><a href="../../../../../../not-found-version.html?v=2.4.1">2.4.1</a><a href="../../../../../../not-found-version.html?v=2.4.0">2.4.0</a><a href="../../../../../../not-found-version.html?v=2.3.0">2.3.0</a><a href="../../../../../../not-found-version.html?v=2.2.1">2.2.1</a><a href="../../../../../../not-found-version.html?v=2.2.0">2.2.0</a><a href="../../../../../../not-found-version.html?v=2.1.1">2.1.1</a><a href="../../../../../../not-found-version.html?v=2.1.0">2.1.0</a><a href="../../../../../../not-found-version.html?v=2.0.0">2.0.0</a><a href="../../../../../../not-found-version.html?v=1.4.1">1.4.1</a><a href="../../../../../../not-found-version.html?v=1.4.0">1.4.0</a><a href="../../../../../../not-found-version.html?v=1.3.5">1.3.5</a><a href="../../../../../../not-found-version.html?v=1.3.4">1.3.4</a><a href="../../../../../../not-found-version.html?v=1.3.3">1.3.3</a><a href="../../../../../../not-found-version.html?v=1.3.2">1.3.2</a><a href="../../../../../../not-found-version.html?v=1.3.1">1.3.1</a><a href="../../../../../../not-found-version.html?v=1.3.0">1.3.0</a><a href="../../../../../../not-found-version.html?v=1.2.0-beta">1.2.0-beta</a><a href="../../../../../../not-found-version.html?v=1.1.1">1.1.1</a><a href="../../../../../../not-found-version.html?v=1.1.0">1.1.0</a><a href="../../../../../../not-found-version.html?v=1.0.1">1.0.1</a><a href="../../../../../../not-found-version.html?v=1.0.0">1.0.0</a></div>
+</div>
+</dokka-template-command>            </div>
+        </div>
+        <div class="filter-section" id="filter-section">
+                <button class="platform-tag platform-selector jvm-like" data-active="" data-filter=":sdk:core:dokkaHtmlPartial/release">androidJvm</button>
+        </div>
+    </div>
+    <div class="navigation-controls">
+        <button class="navigation-controls--btn navigation-controls--theme" id="theme-toggle-button" type="button">switch theme</button>
+        <div class="navigation-controls--btn navigation-controls--search" id="searchBar" role="button">search in API</div>
+    </div>
+</nav>
+        <div id="container">
+            <div class="sidebar" id="leftColumn">
+                <div class="sidebar--inner" id="sideMenu"></div>
+            </div>
+            <div id="main">
+<div class="main-content" data-page-type="member" id="content" pageids="core::com.klaviyo.core.auth/AuthTokenManager/currentToken/#kotlin.Long/PointingToDeclaration//-1357061740">
+  <div class="breadcrumbs"><a href="../../index.html">core</a><span class="delimiter">/</span><a href="../index.html">com.klaviyo.core.auth</a><span class="delimiter">/</span><a href="index.html">AuthTokenManager</a><span class="delimiter">/</span><span class="current">currentToken</span></div>
+  <div class="cover ">
+    <h1 class="cover"><span>current</span><wbr><span><span>Token</span></span></h1>
+  </div>
+  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":sdk:core:dokkaHtmlPartial/release"><div class="symbol monospace"><span class="token keyword">abstract </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="current-token.html"><span class="token function">currentToken</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">timeoutMs<span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-long/index.html">Long</a><span class="token operator"> = </span>BACKGROUND_FETCH_TIMEOUT_MS</span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../-validated-token/index.html">ValidatedToken</a></div><p class="paragraph">Return a currently-valid <a href="../-validated-token/index.html">ValidatedToken</a>, fetching from the registered provider if no cached token is available or the cached token has expired. Callers that only need the raw JWT string should read <a href="../-validated-token/raw-token.html">ValidatedToken.rawToken</a>; consumers that benefit from the parsed <code class="lang-kotlin">exp</code>/<code class="lang-kotlin">iat</code> metadata (e.g. cache-aware short-circuiting, refresh scheduling) read it directly. <a href="../-validated-token/to-string.html">ValidatedToken.toString</a> is redacted, so the wrapper is safer to handle than the raw string.</p><p class="paragraph">Concurrent callers that arrive while a provider fetch is already in-flight share the result of that single fetch rather than each triggering a new provider invocation. Each caller's <a href="current-token.html">timeoutMs</a> budget is enforced independently — a caller that times out does not cancel the underlying fetch, so a later caller with a larger budget can still receive the result.</p><h4 class="">Parameters</h4><div class="table"><div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"><div class="main-subrow keyValue "><div class=""><span class="inline-flex"><div><u><span>timeout</span><wbr><span><span>Ms</span></span></u></div></span></div><div><div class="title"><p class="paragraph">Maximum milliseconds to wait for the provider to return a token. Must be positive. Defaults to <a href="-companion/-b-a-c-k-g-r-o-u-n-d_-f-e-t-c-h_-t-i-m-e-o-u-t_-m-s.html">BACKGROUND_FETCH_TIMEOUT_MS</a>, pass <a href="-companion/-i-n-t-e-r-a-c-t-i-v-e_-f-e-t-c-h_-t-i-m-e-o-u-t_-m-s.html">INTERACTIVE_FETCH_TIMEOUT_MS</a> at form-display time for a best-effort, non-blocking fetch.</p></div></div></div></div></div><h4 class="">Throws</h4><div class="table"><div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"><div class="main-subrow keyValue "><div class=""><span class="inline-flex"><div><a href="../-auth-token-exception/-no-provider-registered/index.html"><span>Auth</span><wbr><span>Token</span><wbr><span>Exception.</span><wbr><span>No</span><wbr><span>Provider</span><wbr><span><span>Registered</span></span></a></div></span></div><div><div class="title"><p class="paragraph">if no provider has been registered.</p></div></div></div></div><div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"><div class="main-subrow keyValue "><div class=""><span class="inline-flex"><div><a href="../-auth-token-exception/-not-identified/index.html"><span>Auth</span><wbr><span>Token</span><wbr><span>Exception.</span><wbr><span>Not</span><wbr><span><span>Identified</span></span></a></div></span></div><div><div class="title"><p class="paragraph">if the active profile is not identified (see <a href="set-identified.html">setIdentified</a>). Thrown without invoking the provider.</p></div></div></div></div><div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"><div class="main-subrow keyValue "><div class=""><span class="inline-flex"><div><a href="../-auth-token-exception/-validation-failed/index.html"><span>Auth</span><wbr><span>Token</span><wbr><span>Exception.</span><wbr><span>Validation</span><wbr><span><span>Failed</span></span></a></div></span></div><div><div class="title"><p class="paragraph">if the returned token fails validation.</p></div></div></div></div><div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"><div class="main-subrow keyValue "><div class=""><span class="inline-flex"><div><a href="../-auth-token-exception/-timed-out/index.html"><span>Auth</span><wbr><span>Token</span><wbr><span>Exception.</span><wbr><span>TimedOut</span></a></div></span></div><div><div class="title"><p class="paragraph">if the provider does not respond within <a href="current-token.html">timeoutMs</a>.</p></div></div></div></div><div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"><div class="main-subrow keyValue "><div class=""><span class="inline-flex"><div><a href="../-auth-token-exception/-provider-cancelled/index.html"><span>Auth</span><wbr><span>Token</span><wbr><span>Exception.</span><wbr><span>Provider</span><wbr><span><span>Cancelled</span></span></a></div></span></div><div><div class="title"><p class="paragraph">if the provider reports a cancellation.</p></div></div></div></div><div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"><div class="main-subrow keyValue "><div class=""><span class="inline-flex"><div><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-illegal-argument-exception/index.html"><span>Illegal</span><wbr><span>Argument</span><wbr><span><span>Exception</span></span></a></div></span></div><div><div class="title"><p class="paragraph">if <a href="current-token.html">timeoutMs</a> is not positive.</p></div></div></div></div><div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"><div class="main-subrow keyValue "><div class=""><span class="inline-flex"><div><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-throwable/index.html"><span><span>Throwable</span></span></a></div></span></div><div><div class="title"><p class="paragraph">whatever error the provider passed to <a href="../-auth-token-provider/-callback/on-failure.html">AuthTokenProvider.Callback.onFailure</a>.</p></div></div></div></div></div></div></div>
+</div>
+      <div class="footer">
+        <span class="go-to-top-icon"><a href="#content" id="go-to-top-link"></a></span><span>© 2026 Copyright</span><span class="pull-right"><span>Generated by </span><a href="https://github.com/Kotlin/dokka"><span>dokka</span><span class="padded-icon"></span></a></span>
+      </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+
+
