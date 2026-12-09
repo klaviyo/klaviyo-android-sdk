@@ -51,16 +51,23 @@ jobs:
         id: checkout
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
+
+      - name: Checkout documentation branch
+        id: docs_checkout
+        uses: actions/checkout@v7
+        with:
           ref: documentation
-          fetch-depth: 0
+          path: docs-branch
+          fetch-depth: 1
           token: ${{ secrets.GH_ACTION_ACCESS_TOKEN }}
 
       - name: Git config
         id: gitconfig
+        working-directory: docs-branch
         run: |
           git config user.name github-actions
           git config user.email github-actions@github.com
-          git fetch origin master
 
       - name: Announce docs publish on Slack
         id: slack_start
@@ -81,10 +88,9 @@ jobs:
             Docs|https://klaviyo.github.io/klaviyo-android-sdk/
             Commit|${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
 
-      - name: Merge latest from master
-        id: merge
-        run: |
-          git merge origin/master --commit --no-edit --strategy-option theirs
+      - name: Copy published docs into build
+        id: seed
+        run: rsync -a --ignore-existing docs-branch/docs/ docs/
 
       - name: Add Google Services from Secrets
         run: 'echo "$GOOGLE_SERVICES_JSON" > ./sample/google-services.json'
@@ -94,21 +100,46 @@ jobs:
 
       - name: Generate Dokka documentation
         id: dokka
+        run: ./gradlew dokkaHtmlMultiModule
+
+      - name: Copy generated docs to documentation branch
+        id: sync
         run: |
-          ./gradlew dokkaHtmlMultiModule
-          git add ./docs
+          version=$(grep -oP '(?<=<string name="klaviyo_sdk_version_override">)[^<]+' sdk/core/src/main/res/values/strings.xml)
+          if [ -z "$version" ] || [ ! -d "docs/$version" ]; then
+            echo "Generated docs for '$version' not found"
+            exit 1
+          fi
+          rsync -a --delete "docs/$version/" "docs-branch/docs/$version/"
+          rsync -a --exclude "/$version/" --exclude "/index.html" docs/ docs-branch/docs/
+
+          redirect_version() { sed -nE 's#.*url=\./([^/]+)/index\.html.*#\1#p' "$1" | head -n 1; }
+          master_index="$RUNNER_TEMP/master-index.html"
+          gh api "repos/$GITHUB_REPOSITORY/contents/docs/index.html?ref=master" \
+            -H "Accept: application/vnd.github.raw" > "$master_index" || true
+          event_version=$(redirect_version docs/index.html)
+          master_version=$(redirect_version "$master_index")
+          newest=$(printf '%s\n%s\n' "$event_version" "$master_version" | sed '/^$/d' | sort -V | tail -n 1)
+          if [ -n "$master_version" ] && [ "$master_version" = "$newest" ] && [ "$master_version" != "$event_version" ] \
+            && [ -f "docs-branch/docs/$master_version/index.html" ]; then
+            cp "$master_index" docs-branch/docs/index.html
+          else
+            cp docs/index.html docs-branch/docs/index.html
+          fi
 
       - name: Commit and push documentation
         id: push
+        working-directory: docs-branch
         run: |
-          if [ $(git status -s -uno | wc -l) -eq 0 ]; then
+          git add ./docs
+          if git diff --cached --quiet; then
             echo "No documentation to change"
             echo "pushed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           git commit -m "${{ env.CI_COMMIT_MESSAGE }}"
-          git push
+          git push origin HEAD:documentation
           echo "pushed=true" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -167,9 +198,11 @@ jobs:
             {
               jdk: "Set up JDK 17",
               checkout: "Checkout code",
+              docs_checkout: "Checkout documentation branch",
               gitconfig: "Git config",
-              merge: "Merge latest from master",
+              seed: "Copy published docs into build",
               dokka: "Generate Dokka documentation",
+              sync: "Copy generated docs to documentation branch",
               push: "Commit and push documentation"
             } as $names
             | ([to_entries[] | select(.value.conclusion == "failure")][0].key) as $key
