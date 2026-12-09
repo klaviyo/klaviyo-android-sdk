@@ -5,12 +5,15 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
 import com.klaviyo.core.Registry
 import com.klaviyo.fixtures.BaseTest
 import io.mockk.clearAllMocks
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkConstructor
+import io.mockk.runs
 import io.mockk.slot
 import io.mockk.unmockkObject
 import io.mockk.verify
@@ -54,12 +57,17 @@ internal class KlaviyoNetworkMonitorTest : BaseTest() {
         mockkConstructor(NetworkRequest.Builder::class)
         every { NetworkRequest.Builder().addCapability(any()) } returns mockBuilder
         every { mockBuilder.build() } returns mockRequest
+        every { connectivityManagerMock.registerDefaultNetworkCallback(capture(netCallbackSlot)) } just runs
         every {
-            connectivityManagerMock.requestNetwork(
-                mockRequest,
-                capture(netCallbackSlot)
+            connectivityManagerMock.registerNetworkCallback(mockRequest, capture(netCallbackSlot))
+        } just runs
+        every {
+            connectivityManagerMock.unregisterNetworkCallback(
+                any<ConnectivityManager.NetworkCallback>()
             )
-        } returns mockk()
+        } just runs
+        netCallbackSlot.clear()
+        setSdkInt(Build.VERSION_CODES.N)
     }
 
     @After
@@ -67,8 +75,11 @@ internal class KlaviyoNetworkMonitorTest : BaseTest() {
         super.cleanup()
         clearAllMocks()
 
-        // Reset KlaviyoNetworkMonitor's state to allow re-initialization in subsequent tests
-        resetField("isRegistered", false)
+        // Reset singleton state so the next test starts clean: no leaked observers or registration
+        val observers = KlaviyoNetworkMonitor::class.java.getDeclaredField("networkChangeObservers")
+        observers.isAccessible = true
+        (observers.get(KlaviyoNetworkMonitor) as MutableCollection<*>).clear()
+        resetField("isCallbackRegistered", false)
         (
             KlaviyoNetworkMonitor::class.java.getDeclaredField("lastBroadcastState").apply { isAccessible = true }
                 .get(KlaviyoNetworkMonitor) as AtomicReference<*>
@@ -221,16 +232,16 @@ internal class KlaviyoNetworkMonitorTest : BaseTest() {
 
     @Test
     fun `Network changes are logged`() {
-        KlaviyoNetworkMonitor // Initialize, which would normally just happen when app launches
+        KlaviyoNetworkMonitor.onNetworkChange {} // attaching an observer registers the callback
         assert(netCallbackSlot.isCaptured)
 
         every { capabilitiesMock.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) } returns true
         netCallbackSlot.captured.onAvailable(mockk())
-        verify { spyLog.verbose(any()) }
+        verify { spyLog.verbose("Network available") }
 
         every { capabilitiesMock.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) } returns false
         netCallbackSlot.captured.onUnavailable()
-        verify { spyLog.verbose(any()) }
+        verify { spyLog.verbose("Network unavailable") }
     }
 
     @Test
@@ -278,20 +289,13 @@ internal class KlaviyoNetworkMonitorTest : BaseTest() {
         job2.start()
     }
 
-    @Test()
-    fun `Thrown network exception doesn't crash app`() {
+    @Test
+    fun `Thrown network exception doesn't crash app and registration is retried`() {
         val exception = SecurityException("missing permission")
-        every {
-            connectivityManagerMock.requestNetwork(
-                mockRequest,
-                any<ConnectivityManager.NetworkCallback>()
-            )
-        } throws exception
+        every { connectivityManagerMock.registerDefaultNetworkCallback(any()) } throws exception
 
         var callCount = 0
-        val observer: NetworkObserver = {
-            callCount++
-        }
+        val observer: NetworkObserver = { callCount++ }
         KlaviyoNetworkMonitor.onNetworkChange(observer)
 
         verify {
@@ -300,7 +304,30 @@ internal class KlaviyoNetworkMonitorTest : BaseTest() {
                 exception
             )
         }
-        assertEquals(callCount, 0)
+        assertEquals(0, callCount)
+
+        // Next observer retries registration, which now succeeds
+        every { connectivityManagerMock.registerDefaultNetworkCallback(capture(netCallbackSlot)) } just runs
+        val observer2: NetworkObserver = { callCount++ }
+        KlaviyoNetworkMonitor.onNetworkChange(observer2)
+        assert(netCallbackSlot.isCaptured)
+        KlaviyoNetworkMonitor.offNetworkChange(observer)
+        KlaviyoNetworkMonitor.offNetworkChange(observer2)
+    }
+
+    @Test
+    fun `Other runtime failures registering the callback don't crash and are retried`() {
+        every {
+            connectivityManagerMock.registerDefaultNetworkCallback(any())
+        } throws IllegalStateException("request limit")
+
+        val observer: NetworkObserver = {}
+        KlaviyoNetworkMonitor.onNetworkChange(observer)
+        verify { spyLog.warning(any(), any()) }
+
+        every { connectivityManagerMock.registerDefaultNetworkCallback(capture(netCallbackSlot)) } just runs
+        KlaviyoNetworkMonitor.onNetworkChange {}
+        assert(netCallbackSlot.isCaptured)
     }
 
     @Test
@@ -312,6 +339,21 @@ internal class KlaviyoNetworkMonitorTest : BaseTest() {
         netCallbackSlot.captured.onLinkPropertiesChanged(mockk(), mockk())
         netCallbackSlot.captured.onCapabilitiesChanged(mockk(), mockk())
         assertEquals(1, callCount)
+    }
+
+    @Test
+    fun `Re-registering after the last observer leaves broadcasts the current state again`() {
+        var callCount = 0
+        val observer: NetworkObserver = { callCount++ }
+        KlaviyoNetworkMonitor.onNetworkChange(observer)
+        netCallbackSlot.captured.onAvailable(mockk())
+        assertEquals(1, callCount)
+        KlaviyoNetworkMonitor.offNetworkChange(observer)
+
+        KlaviyoNetworkMonitor.onNetworkChange(observer)
+        netCallbackSlot.captured.onAvailable(mockk())
+        assertEquals(2, callCount)
+        KlaviyoNetworkMonitor.offNetworkChange(observer)
     }
 
     @Test
@@ -374,41 +416,92 @@ internal class KlaviyoNetworkMonitorTest : BaseTest() {
     }
 
     @Test
-    fun `Registration is retried after a SecurityException`() {
-        every {
-            connectivityManagerMock.requestNetwork(
-                mockRequest,
-                any<ConnectivityManager.NetworkCallback>()
-            )
-        } throws SecurityException("missing permission")
-        KlaviyoNetworkMonitor.onNetworkChange { }
+    fun `Registers default network callback on API 24+`() {
+        val observer: NetworkObserver = {}
+        KlaviyoNetworkMonitor.onNetworkChange(observer)
 
-        every {
-            connectivityManagerMock.requestNetwork(
-                mockRequest,
-                any<ConnectivityManager.NetworkCallback>()
-            )
-        } returns mockk()
-        KlaviyoNetworkMonitor.onNetworkChange { }
-
-        verify(exactly = 2) {
-            connectivityManagerMock.requestNetwork(
-                mockRequest,
+        verify(exactly = 1) { connectivityManagerMock.registerDefaultNetworkCallback(any()) }
+        verify(exactly = 0) {
+            connectivityManagerMock.registerNetworkCallback(
+                any<NetworkRequest>(),
                 any<ConnectivityManager.NetworkCallback>()
             )
         }
+        KlaviyoNetworkMonitor.offNetworkChange(observer)
     }
 
     @Test
-    fun `Registration happens only once`() {
-        KlaviyoNetworkMonitor.onNetworkChange { }
-        KlaviyoNetworkMonitor.onNetworkChange { }
+    fun `Falls back to registerNetworkCallback on API 23`() {
+        setSdkInt(Build.VERSION_CODES.M)
+        val observer: NetworkObserver = {}
+        KlaviyoNetworkMonitor.onNetworkChange(observer)
 
+        verify(exactly = 0) { connectivityManagerMock.registerDefaultNetworkCallback(any()) }
         verify(exactly = 1) {
-            connectivityManagerMock.requestNetwork(
+            connectivityManagerMock.registerNetworkCallback(
                 mockRequest,
                 any<ConnectivityManager.NetworkCallback>()
             )
         }
+        assert(netCallbackSlot.isCaptured)
+        KlaviyoNetworkMonitor.offNetworkChange(observer)
     }
+
+    @Test
+    fun `Registers only once for multiple observers`() {
+        val observer: NetworkObserver = {}
+        val observer2: NetworkObserver = {}
+        KlaviyoNetworkMonitor.onNetworkChange(observer)
+        KlaviyoNetworkMonitor.onNetworkChange(observer2)
+
+        verify(exactly = 1) { connectivityManagerMock.registerDefaultNetworkCallback(any()) }
+        KlaviyoNetworkMonitor.offNetworkChange(observer)
+        KlaviyoNetworkMonitor.offNetworkChange(observer2)
+    }
+
+    @Test
+    fun `Unregisters callback when last observer is removed and re-registers on next`() {
+        val observer: NetworkObserver = {}
+        val observer2: NetworkObserver = {}
+        KlaviyoNetworkMonitor.onNetworkChange(observer)
+        KlaviyoNetworkMonitor.onNetworkChange(observer2)
+
+        KlaviyoNetworkMonitor.offNetworkChange(observer)
+        verify(exactly = 0) {
+            connectivityManagerMock.unregisterNetworkCallback(
+                any<ConnectivityManager.NetworkCallback>()
+            )
+        }
+
+        KlaviyoNetworkMonitor.offNetworkChange(observer2)
+        verify(exactly = 1) {
+            connectivityManagerMock.unregisterNetworkCallback(
+                netCallbackSlot.captured
+            )
+        }
+
+        KlaviyoNetworkMonitor.onNetworkChange(observer)
+        verify(exactly = 2) { connectivityManagerMock.registerDefaultNetworkCallback(any()) }
+        KlaviyoNetworkMonitor.offNetworkChange(observer)
+    }
+
+    @Test
+    fun `Unregister failure doesn't crash and allows re-registration`() {
+        every {
+            connectivityManagerMock.unregisterNetworkCallback(
+                any<ConnectivityManager.NetworkCallback>()
+            )
+        } throws IllegalArgumentException("not registered")
+        val observer: NetworkObserver = {}
+        KlaviyoNetworkMonitor.onNetworkChange(observer)
+        KlaviyoNetworkMonitor.offNetworkChange(observer)
+        verify { spyLog.warning(any(), any()) }
+
+        KlaviyoNetworkMonitor.onNetworkChange(observer)
+        verify(exactly = 2) { connectivityManagerMock.registerDefaultNetworkCallback(any()) }
+        KlaviyoNetworkMonitor.offNetworkChange(observer)
+    }
+
+    private fun setSdkInt(level: Int) =
+        setFinalStatic(Build.VERSION::class.java.getField("SDK_INT"), level)
 }
