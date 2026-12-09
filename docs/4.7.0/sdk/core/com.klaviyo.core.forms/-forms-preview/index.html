@@ -1,0 +1,198 @@
+<!doctype html>
+<html class="no-js">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <title>FormsPreview</title>
+<link href="../../../../images/logo-icon.svg" rel="icon" type="image/svg">    <script>var pathToRoot = "../../../../";</script>
+    <script>document.documentElement.classList.replace("no-js","js");</script>
+    <script>const storage = localStorage.getItem("dokka-dark-mode")
+    if (storage == null) {
+        const osDarkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (osDarkSchemePreferred === true) {
+            document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+    } else {
+        const savedDarkMode = JSON.parse(storage)
+        if(savedDarkMode === true) {
+            document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+    }
+    </script>
+<script type="text/javascript" src="https://unpkg.com/kotlin-playground@1/dist/playground.min.js" async></script>
+<script type="text/javascript" src="../../../../scripts/sourceset_dependencies.js" async></script>
+<link href="../../../../styles/style.css" rel="Stylesheet">
+<link href="../../../../styles/main.css" rel="Stylesheet">
+<link href="../../../../styles/prism.css" rel="Stylesheet">
+<link href="../../../../styles/logo-styles.css" rel="Stylesheet">
+<link href="../../../../styles/font-jb-sans-auto.css" rel="Stylesheet">
+<script type="text/javascript" src="../../../../scripts/clipboard.js" async></script>
+<script type="text/javascript" src="../../../../scripts/navigation-loader.js" async></script>
+<script type="text/javascript" src="../../../../scripts/platform-content-handler.js" async></script>
+<script type="text/javascript" src="../../../../scripts/main.js" defer></script>
+<script type="text/javascript" src="../../../../scripts/prism.js" async></script>
+<script type="text/javascript" src="../../../../scripts/symbol-parameters-wrapper_deferred.js" defer></script></head>
+<body>
+    <div class="root">
+<nav class="navigation" id="navigation-wrapper">
+    <div class="navigation--inner">
+        <div class="navigation-title">
+            <button class="menu-toggle" id="menu-toggle" type="button">toggle menu</button>
+            <div class="library-name">
+<a class="library-name--link" href="../../../../index.html">
+                            klaviyo-android-sdk
+                    </a>            </div>
+            <div class="library-version">
+<dokka-template-command data="{&quot;@class&quot;:&quot;org.jetbrains.dokka.base.templating.ReplaceVersionsCommand&quot;,&quot;location&quot;:&quot;com.klaviyo.core.forms/-forms-preview/index.html&quot;}"><div class="versions-dropdown">
+  <div class="versions-dropdown-button">4.7.0</div>
+  <div class="versions-dropdown-data"><a href="index.html">4.7.0</a><a href="../../../../not-found-version.html?v=4.6.2">4.6.2</a><a href="../../../../not-found-version.html?v=4.6.1">4.6.1</a><a href="../../../../not-found-version.html?v=4.6.0">4.6.0</a><a href="../../../../not-found-version.html?v=4.5.2">4.5.2</a><a href="../../../../not-found-version.html?v=4.5.1">4.5.1</a><a href="../../../../not-found-version.html?v=4.5.0">4.5.0</a><a href="../../../../not-found-version.html?v=4.4.1">4.4.1</a><a href="../../../../not-found-version.html?v=4.3.2">4.3.2</a><a href="../../../../not-found-version.html?v=4.3.1">4.3.1</a><a href="../../../../not-found-version.html?v=4.3.0">4.3.0</a><a href="../../../../not-found-version.html?v=4.2.0">4.2.0</a><a href="../../../../not-found-version.html?v=4.1.0">4.1.0</a><a href="../../../../not-found-version.html?v=4.0.0">4.0.0</a><a href="../../../../not-found-version.html?v=3.3.1">3.3.1</a><a href="../../../../not-found-version.html?v=3.3.0">3.3.0</a><a href="../../../../not-found-version.html?v=3.2.0">3.2.0</a><a href="../../../../not-found-version.html?v=3.0.3">3.0.3</a><a href="../../../../not-found-version.html?v=3.0.2">3.0.2</a><a href="../../../../not-found-version.html?v=3.0.0">3.0.0</a><a href="../../../../not-found-version.html?v=2.4.1">2.4.1</a><a href="../../../../not-found-version.html?v=2.4.0">2.4.0</a><a href="../../../../not-found-version.html?v=2.3.0">2.3.0</a><a href="../../../../not-found-version.html?v=2.2.1">2.2.1</a><a href="../../../../not-found-version.html?v=2.2.0">2.2.0</a><a href="../../../../not-found-version.html?v=2.1.1">2.1.1</a><a href="../../../../not-found-version.html?v=2.1.0">2.1.0</a><a href="../../../../not-found-version.html?v=2.0.0">2.0.0</a><a href="../../../../not-found-version.html?v=1.4.1">1.4.1</a><a href="../../../../not-found-version.html?v=1.4.0">1.4.0</a><a href="../../../../not-found-version.html?v=1.3.5">1.3.5</a><a href="../../../../not-found-version.html?v=1.3.4">1.3.4</a><a href="../../../../not-found-version.html?v=1.3.3">1.3.3</a><a href="../../../../not-found-version.html?v=1.3.2">1.3.2</a><a href="../../../../not-found-version.html?v=1.3.1">1.3.1</a><a href="../../../../not-found-version.html?v=1.3.0">1.3.0</a><a href="../../../../not-found-version.html?v=1.2.0-beta">1.2.0-beta</a><a href="../../../../not-found-version.html?v=1.1.1">1.1.1</a><a href="../../../../not-found-version.html?v=1.1.0">1.1.0</a><a href="../../../../not-found-version.html?v=1.0.1">1.0.1</a><a href="../../../../not-found-version.html?v=1.0.0">1.0.0</a></div>
+</div>
+</dokka-template-command>            </div>
+        </div>
+        <div class="filter-section" id="filter-section">
+                <button class="platform-tag platform-selector jvm-like" data-active="" data-filter=":sdk:core:dokkaHtmlPartial/release">androidJvm</button>
+        </div>
+    </div>
+    <div class="navigation-controls">
+        <button class="navigation-controls--btn navigation-controls--theme" id="theme-toggle-button" type="button">switch theme</button>
+        <div class="navigation-controls--btn navigation-controls--search" id="searchBar" role="button">search in API</div>
+    </div>
+</nav>
+        <div id="container">
+            <div class="sidebar" id="leftColumn">
+                <div class="sidebar--inner" id="sideMenu"></div>
+            </div>
+            <div id="main">
+<div class="main-content" data-page-type="classlike" id="content" pageids="core::com.klaviyo.core.forms/FormsPreview///PointingToDeclaration//-1357061740">
+  <div class="breadcrumbs"><a href="../../index.html">core</a><span class="delimiter">/</span><a href="../index.html">com.klaviyo.core.forms</a><span class="delimiter">/</span><span class="current">FormsPreview</span></div>
+  <div class="cover ">
+    <h1 class="cover"><span>Forms</span><wbr><span><span>Preview</span></span></h1>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":sdk:core:dokkaHtmlPartial/release"><div class="symbol monospace"><span class="token keyword">object </span><a href="index.html">FormsPreview</a></div><p class="paragraph">Shared rules for the in-app forms draft-preview token: the key name, token format and URL parsing.</p></div></div>
+  </div>
+  <div class="tabbedcontent">
+    <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
+    <div class="tabs-section-body">
+      <div data-togglable="PROPERTY">
+        <h2 class="">Properties</h2>
+        <div class="table"><a data-name="-139755372%2FProperties%2F-1357061740" anchor-label="PREVIEW_TOKEN_KEY" id="-139755372%2FProperties%2F-1357061740" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"></a>
+          <div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-p-r-e-v-i-e-w_-t-o-k-e-n_-k-e-y.html"><span><span>PREVIEW_TOKEN_KEY</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-139755372%2FProperties%2F-1357061740"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":sdk:core:dokkaHtmlPartial/release"><div class="symbol monospace"><span class="token keyword">const </span><span class="token keyword">val </span><a href="-p-r-e-v-i-e-w_-t-o-k-e-n_-k-e-y.html">PREVIEW_TOKEN_KEY</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph">Key carrying a preview token: a deep link query parameter, and a push key/value pair</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div data-togglable="FUNCTION">
+        <h2 class="">Functions</h2>
+        <div class="table"><a data-name="-1443255922%2FFunctions%2F-1357061740" anchor-label="actionButtonsWithoutPreviewToken" id="-1443255922%2FFunctions%2F-1357061740" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"></a>
+          <div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="action-buttons-without-preview-token.html"><span>action</span><wbr><span>Buttons</span><wbr><span>Without</span><wbr><span>Preview</span><wbr><span><span>Token</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1443255922%2FFunctions%2F-1357061740"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":sdk:core:dokkaHtmlPartial/release"><div class="symbol monospace"><span class="token keyword"></span><span class="token keyword">fun </span><a href="action-buttons-without-preview-token.html"><span class="token function">actionButtonsWithoutPreviewToken</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">json<span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph">A push's action buttons <a href="action-buttons-without-preview-token.html">json</a> array string with <a href="-p-r-e-v-i-e-w_-t-o-k-e-n_-k-e-y.html">PREVIEW_TOKEN_KEY</a> removed from each button's <code class="lang-kotlin">url</code>, as in <a href="without-preview-token-parameter.html">withoutPreviewTokenParameter</a>, or <a href="action-buttons-without-preview-token.html">json</a> unchanged when no button <code class="lang-kotlin">url</code> has the parameter or it is not a JSON array.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-671954980%2FFunctions%2F-1357061740" anchor-label="isValidToken" id="-671954980%2FFunctions%2F-1357061740" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"></a>
+          <div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="is-valid-token.html"><span>is</span><wbr><span>Valid</span><wbr><span><span>Token</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-671954980%2FFunctions%2F-1357061740"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":sdk:core:dokkaHtmlPartial/release"><div class="symbol monospace"><span class="token keyword"></span><span class="token keyword">fun </span><a href="is-valid-token.html"><span class="token function">isValidToken</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">token<span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></div><div class="brief "><p class="paragraph">True if <a href="is-valid-token.html">token</a> is a well-formed preview token. Does not trim.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="2108374994%2FFunctions%2F-1357061740" anchor-label="keyValuePairsWithoutPreviewToken" id="2108374994%2FFunctions%2F-1357061740" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"></a>
+          <div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="key-value-pairs-without-preview-token.html"><span>key</span><wbr><span>Value</span><wbr><span>Pairs</span><wbr><span>Without</span><wbr><span>Preview</span><wbr><span><span>Token</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="2108374994%2FFunctions%2F-1357061740"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":sdk:core:dokkaHtmlPartial/release"><div class="symbol monospace"><span class="token keyword"></span><span class="token keyword">fun </span><a href="key-value-pairs-without-preview-token.html"><span class="token function">keyValuePairsWithoutPreviewToken</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">json<span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph">A push's key/value pairs <a href="key-value-pairs-without-preview-token.html">json</a> string with <a href="-p-r-e-v-i-e-w_-t-o-k-e-n_-k-e-y.html">PREVIEW_TOKEN_KEY</a> removed, or <a href="key-value-pairs-without-preview-token.html">json</a> unchanged when it has no such key or is not a JSON object.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1127386327%2FFunctions%2F-1357061740" anchor-label="previewTokenFromKeyValuePairs" id="-1127386327%2FFunctions%2F-1357061740" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"></a>
+          <div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="preview-token-from-key-value-pairs.html"><span>preview</span><wbr><span>Token</span><wbr><span>From</span><wbr><span>Key</span><wbr><span>Value</span><wbr><span><span>Pairs</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1127386327%2FFunctions%2F-1357061740"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":sdk:core:dokkaHtmlPartial/release"><div class="symbol monospace"><span class="token keyword"></span><span class="token keyword">fun </span><a href="preview-token-from-key-value-pairs.html"><span class="token function">previewTokenFromKeyValuePairs</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">json<span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">The <a href="-p-r-e-v-i-e-w_-t-o-k-e-n_-k-e-y.html">PREVIEW_TOKEN_KEY</a> string value in a push's key/value pairs <a href="preview-token-from-key-value-pairs.html">json</a> string, or null if the string is absent, not a JSON object, or has no such key, or the value is not a string. The value is not validated.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1287461347%2FFunctions%2F-1357061740" anchor-label="previewTokenParameter" id="-1287461347%2FFunctions%2F-1357061740" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"></a>
+          <div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="preview-token-parameter.html"><span>preview</span><wbr><span>Token</span><wbr><span><span>Parameter</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1287461347%2FFunctions%2F-1357061740"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":sdk:core:dokkaHtmlPartial/release"><div class="symbol monospace"><span class="token keyword"></span><span class="token keyword">fun </span><a href="preview-token-parameter.html"><span class="token function">previewTokenParameter</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">uri<span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">The raw <a href="-p-r-e-v-i-e-w_-t-o-k-e-n_-k-e-y.html">PREVIEW_TOKEN_KEY</a> query parameter value of <a href="preview-token-parameter.html">uri</a>, or null if the URI has no such parameter. Works for any scheme, including custom schemes and http(s) links, with any host and path. The value is not validated; see <a href="is-valid-token.html">isValidToken</a>.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1647609520%2FFunctions%2F-1357061740" anchor-label="withoutPreviewTokenParameter" id="1647609520%2FFunctions%2F-1357061740" data-filterable-set=":sdk:core:dokkaHtmlPartial/release"></a>
+          <div class="table-row" data-filterable-current=":sdk:core:dokkaHtmlPartial/release" data-filterable-set=":sdk:core:dokkaHtmlPartial/release">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="without-preview-token-parameter.html"><span>without</span><wbr><span>Preview</span><wbr><span>Token</span><wbr><span><span>Parameter</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1647609520%2FFunctions%2F-1357061740"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":sdk:core:dokkaHtmlPartial/release"><div class="symbol monospace"><span class="token keyword"></span><span class="token keyword">fun </span><a href="without-preview-token-parameter.html"><span class="token function">withoutPreviewTokenParameter</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">uri<span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/latest/jvm/stdlib/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph"><a href="without-preview-token-parameter.html">uri</a> with every <a href="-p-r-e-v-i-e-w_-t-o-k-e-n_-k-e-y.html">PREVIEW_TOKEN_KEY</a> query parameter removed. The query is the part after the first <code class="lang-kotlin">?</code> and before any <code class="lang-kotlin">#</code>, as in <a href="preview-token-parameter.html">previewTokenParameter</a>; everything else is kept byte for byte. Returns <a href="without-preview-token-parameter.html">uri</a> unchanged when it has no such parameter.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      <div class="footer">
+        <span class="go-to-top-icon"><a href="#content" id="go-to-top-link"></a></span><span>© 2026 Copyright</span><span class="pull-right"><span>Generated by </span><a href="https://github.com/Kotlin/dokka"><span>dokka</span><span class="padded-icon"></span></a></span>
+      </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
+
