@@ -23,7 +23,7 @@ internal class ProfileEventObserver : JsBridgeObserver, ProfileEventObserver {
     }
 
     override fun stopObserver() {
-        Registry.get<State>().offProfileEvent(this)
+        Registry.getOrNull<State>()?.offProfileEvent(this)
     }
 
     override fun invoke(event: Event) {

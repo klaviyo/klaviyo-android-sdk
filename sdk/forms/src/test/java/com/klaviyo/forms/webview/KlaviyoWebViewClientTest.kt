@@ -16,12 +16,14 @@ import androidx.webkit.WebViewFeature
 import com.klaviyo.analytics.Klaviyo
 import com.klaviyo.analytics.model.Profile
 import com.klaviyo.analytics.state.State
+import com.klaviyo.core.MissingRegistration
 import com.klaviyo.core.Registry
 import com.klaviyo.core.auth.AuthTokenException
 import com.klaviyo.core.auth.AuthTokenManager
 import com.klaviyo.core.auth.AuthTokenProvider
 import com.klaviyo.core.auth.TokenRefreshObserver
 import com.klaviyo.core.auth.ValidatedToken
+import com.klaviyo.core.config.MissingAPIKey
 import com.klaviyo.core.utils.AdvancedAPI
 import com.klaviyo.fixtures.BaseTest
 import com.klaviyo.fixtures.MockIntent
@@ -481,6 +483,63 @@ class KlaviyoWebViewClientTest : BaseTest() {
         dispatcher.scheduler.advanceUntilIdle()
 
         verify(exactly = 0) { anyConstructed<KlaviyoWebView>().loadTemplate(any(), any(), any()) }
+    }
+
+    @Test
+    fun `missing API key on the posted load is logged instead of crashing and releases the webview`() {
+        // Forms registered before Klaviyo.initialize: no API key has ever been set
+        every { mockConfig.apiKey } throws MissingAPIKey()
+        // Like the main looper, run posted blocks later and outside the coroutine's exception handler
+        val posted = ArrayDeque<() -> Unit>()
+        every { mockThreadHelper.runOnUiThread(any()) } answers { posted.add(firstArg()) }
+        val client = KlaviyoWebViewClient()
+
+        client.initializeWebView()
+        dispatcher.scheduler.advanceUntilIdle()
+        while (posted.isNotEmpty()) posted.removeFirst().invoke()
+
+        verify(exactly = 0) { mockAssets.open(any()) }
+        verify(exactly = 0) { anyConstructed<KlaviyoWebView>().loadTemplate(any(), any(), any()) }
+        verify { spyLog.warning(any(), any<MissingAPIKey>()) }
+        assertEquals(0, staticClock.scheduledTasks.size)
+        verifyDestroy()
+        assertNull(client.getWebView())
+    }
+
+    @Test
+    fun `a failure while releasing the unloaded webview is logged instead of crashing`() {
+        every { mockConfig.apiKey } throws MissingAPIKey()
+        // Cleanup that throws, as stopping observers did before Klaviyo.initialize (#716)
+        val cleanupFailure = MissingRegistration(State::class.java)
+        every { mockObserverCollection.stopObservers() } throws cleanupFailure
+        val posted = ArrayDeque<() -> Unit>()
+        every { mockThreadHelper.runOnUiThread(any()) } answers { posted.add(firstArg()) }
+        val client = KlaviyoWebViewClient()
+
+        client.initializeWebView()
+        dispatcher.scheduler.advanceUntilIdle()
+        while (posted.isNotEmpty()) posted.removeFirst().invoke()
+
+        verify { spyLog.warning(any(), any<MissingAPIKey>()) }
+        verify { spyLog.error(any(), any<MissingRegistration>()) }
+    }
+
+    @Test
+    fun `forms load once registered again after the API key is set`() {
+        every { mockConfig.apiKey } throws MissingAPIKey()
+        val client = KlaviyoWebViewClient()
+        client.initializeWebView()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        every { mockConfig.apiKey } returns API_KEY
+        client.initializeWebView()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        verify(exactly = 1) {
+            anyConstructed<KlaviyoWebView>().loadTemplate(any(), client, mockBridge)
+        }
+        verify { mockUriBuilder.appendQueryParameter("company_id", API_KEY) }
+        assertEquals(1, staticClock.scheduledTasks.size)
     }
 
     @Test

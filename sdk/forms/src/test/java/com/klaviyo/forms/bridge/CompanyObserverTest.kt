@@ -69,4 +69,11 @@ class CompanyObserverTest {
         observer.stopObserver()
         verify(exactly = 1) { stateMock.offStateChange(observerSlot.captured) }
     }
+
+    @Test
+    fun `stopObserver does not throw when state is not registered`() {
+        // Forms registered before Klaviyo.initialize, so State was never registered
+        Registry.unregister<State>()
+        CompanyObserver().stopObserver()
+    }
 }
