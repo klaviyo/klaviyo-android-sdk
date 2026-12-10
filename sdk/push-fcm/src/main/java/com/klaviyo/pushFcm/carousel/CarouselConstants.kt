@@ -5,7 +5,8 @@ import com.klaviyo.core.Constants
 /**
  * Payload keys, intent actions and extras, limits and request-code offsets used only by the
  * carousel notification inside push-fcm. Kept out of core's public [Constants] so they are not part
- * of the SDK's public API; only [Constants.CAROUSEL_CARD_LINK_EXTRA] crosses modules.
+ * of the SDK's public API; only [Constants.CAROUSEL_CARD_LINK_EXTRA] and the `Card *` tap
+ * properties cross modules.
  */
 internal object CarouselConstants {
     /**
@@ -64,15 +65,6 @@ internal object CarouselConstants {
      * Uses [INTERNAL_PREFIX] to stay out of analytics event properties, like [Constants.NOTIFICATION_TAG_EXTRA].
      */
     const val CAROUSEL_REQUEST_CODE_BASE_EXTRA = INTERNAL_PREFIX + "carousel_request_code_base"
-
-    /**
-     * Intent extra carrying the 1-based original position of the carousel card whose body was
-     * tapped. An internal handoff only: because it uses [INTERNAL_PREFIX], `appendKlaviyoExtras`
-     * never copies it into the tap's analytics event properties, so it is not yet reported on
-     * `$opened_push`. The future card-attribution ticket reads it directly off the intent.
-     * Absent on standard push taps.
-     */
-    const val CAROUSEL_POSITION_EXTRA = INTERNAL_PREFIX + "carousel_position"
 
     /**
      * Intent extra carrying the carousel's first-post time in epoch milliseconds. A re-post passes

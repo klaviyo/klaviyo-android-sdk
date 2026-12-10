@@ -487,6 +487,39 @@ internal class KlaviyoPushOpenHandlerTest : BaseTest() {
     }
 
     @Test
+    fun `handlePush reports carousel card properties with an integer position`() {
+        val eventSlot = captureOpenedPushEvent()
+        val extras = mapOf(
+            "com.klaviyo._k" to requireNotNull(stubIntentExtras["com.klaviyo._k"]),
+            "com.klaviyo.Card Position" to "2",
+            "com.klaviyo.Card Title" to "Boots",
+            "com.klaviyo.Card Action" to "Deep Link",
+            "com.klaviyo.Card Link" to "klaviyotest://product/7"
+        )
+
+        Klaviyo.handlePush(mockIntent(extras))
+
+        val event = eventSlot.captured
+        assertEquals(2, event[EventKey.CUSTOM("Card Position")])
+        assertEquals("Boots", event[EventKey.CUSTOM("Card Title")])
+        assertEquals("Deep Link", event[EventKey.CUSTOM("Card Action")])
+        assertEquals("klaviyotest://product/7", event[EventKey.CUSTOM("Card Link")])
+    }
+
+    @Test
+    fun `handlePush omits a non-numeric card position`() {
+        val eventSlot = captureOpenedPushEvent()
+        val extras = mapOf(
+            "com.klaviyo._k" to requireNotNull(stubIntentExtras["com.klaviyo._k"]),
+            "com.klaviyo.Card Position" to "second"
+        )
+
+        Klaviyo.handlePush(mockIntent(extras))
+
+        assertFalse(eventSlot.captured.toMap().containsKey("Card Position"))
+    }
+
+    @Test
     fun `handlePush omits key_value_pairs from the event when the JSON is invalid`() {
         val eventSlot = captureOpenedPushEvent()
         val extrasWithInvalidKeyValuePairs = mapOf(
@@ -759,6 +792,25 @@ internal class KlaviyoPushOpenHandlerTest : BaseTest() {
         verify(exactly = 1) { sink.startPreview(previewToken) }
         assertEquals("klaviyotest://order", extras["com.klaviyo.Button Link"])
         assertEquals("klaviyotest://body", extras["com.klaviyo.url"])
+        assertNoToken(eventSlot.captured)
+        Registry.unregister<FormsPreviewTokenSink>()
+    }
+
+    @Test
+    fun `opened push strips the token from a carousel card link extra`() {
+        val sink = registerPreviewSink()
+        val eventSlot = captureOpenedPushEvent()
+        val (intent, extras) = recordingIntent(
+            mapOf(
+                "com.klaviyo._k" to "{}",
+                "com.klaviyo.Card Link" to "https://example.com/boots?klaviyo-forms-preview=$previewToken"
+            )
+        )
+
+        Klaviyo.handlePush(intent)
+
+        verify(exactly = 1) { sink.startPreview(previewToken) }
+        assertEquals("https://example.com/boots", extras["com.klaviyo.Card Link"])
         assertNoToken(eventSlot.captured)
         Registry.unregister<FormsPreviewTokenSink>()
     }

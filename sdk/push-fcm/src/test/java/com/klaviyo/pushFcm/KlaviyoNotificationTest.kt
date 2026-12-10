@@ -2043,7 +2043,7 @@ class KlaviyoNotificationTest : BaseTest() {
     }
 
     @Test
-    fun `stale carousel body intent flags include UPDATE_CURRENT and carry the card position`() {
+    fun `stale carousel body intent flags include UPDATE_CURRENT and carry the card properties`() {
         // Regression for 7485c91d91: a re-post reuses the body request code, and a filterEquals
         // intent (extras not compared) would otherwise hand back the previously shown card's
         // token. UPDATE_CURRENT makes getActivity replace it with the new card's destination.
@@ -2076,8 +2076,12 @@ class KlaviyoNotificationTest : BaseTest() {
                     PendingIntent.FLAG_UPDATE_CURRENT,
                 flagsSlot.captured
             )
-            // Card 3 is 1-based position 3.
-            verify { intentSlot.captured.putExtra(CarouselConstants.CAROUSEL_POSITION_EXTRA, 3) }
+            // Card 3 is 1-based position 3; its properties ride on the intent for $opened_push.
+            verify { intentSlot.captured.putExtra("com.klaviyo.Card Position", "3") }
+            verify { intentSlot.captured.putExtra("com.klaviyo.Card Action", "Open App") }
+            verify(exactly = 0) {
+                intentSlot.captured.putExtra("com.klaviyo.Card Link", any<String>())
+            }
             // An open_app card carries no link for getKlaviyoDeepLink to fall back on.
             verify(exactly = 0) {
                 intentSlot.captured.putExtra(Constants.CAROUSEL_CARD_LINK_EXTRA, any<String>())

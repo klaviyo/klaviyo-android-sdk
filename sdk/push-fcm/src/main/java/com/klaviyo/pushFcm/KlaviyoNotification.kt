@@ -26,6 +26,7 @@ import com.klaviyo.pushFcm.KlaviyoRemoteMessage.ActionButton
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.CarouselCardAction
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.actionButtons
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.appendActionButtonExtras
+import com.klaviyo.pushFcm.KlaviyoRemoteMessage.appendCarouselCardExtras
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.appendKlaviyoExtras
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.body
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.carouselCards
@@ -291,9 +292,9 @@ class KlaviyoNotification(private val message: RemoteMessage) {
             return builder
         }
 
-        // Carousel push: the body tap opens the current card's own destination. The card position
-        // rides on the intent for card attribution, which isn't reported on `$opened_push` yet
-        // (PUSH-1944). A card deep link also rides as [Constants.CAROUSEL_CARD_LINK_EXTRA], so
+        // Carousel push: the body tap opens the current card's own destination and stamps the
+        // card's position, title, action and link for `$opened_push`. A card deep link also rides
+        // as [Constants.CAROUSEL_CARD_LINK_EXTRA], so
         // `Klaviyo.getKlaviyoDeepLink` still finds it when no activity resolves the link and the
         // host is launched without intent data. Arrows are RemoteViews click targets, not actions.
         val card = cards.getOrNull(carouselIndex.coerceIn(0, cards.lastIndex))
@@ -305,7 +306,7 @@ class KlaviyoNotification(private val message: RemoteMessage) {
             destination = card?.action,
             extras = {
                 if (card != null) {
-                    putExtra(CarouselConstants.CAROUSEL_POSITION_EXTRA, card.position)
+                    appendCarouselCardExtras(card)
                     (card.action as? CarouselCardAction.DeepLink)?.let { link ->
                         putExtra(Constants.CAROUSEL_CARD_LINK_EXTRA, link.uri.toString())
                     }
