@@ -17,6 +17,7 @@ import com.klaviyo.core.PushTokenFetcher
 import com.klaviyo.core.Registry
 import com.klaviyo.core.auth.AuthTokenManager
 import com.klaviyo.core.config.AutomaticPushTokenForwarding
+import com.klaviyo.core.config.MissingAPIKey
 import com.klaviyo.core.lifecycle.ActivityEvent
 import com.klaviyo.core.lifecycle.ActivityObserver
 import com.klaviyo.fixtures.BaseTest
@@ -124,6 +125,31 @@ class StateSideEffectsTest : BaseTest() {
                 }
             )
         }
+    }
+
+    @Test
+    fun `Debounced profile flush logs a KlaviyoException on the timer thread instead of throwing`() {
+        every { apiClientMock.enqueueProfile(any()) } throws MissingAPIKey()
+        StateSideEffects(stateMock, apiClientMock)
+
+        capturedStateChangeObserver.captured(StateChange.ProfileIdentifier(ProfileKey.EMAIL, null))
+        staticClock.execute(debounceTime.toLong())
+
+        verify(exactly = 1) { apiClientMock.enqueueProfile(any()) }
+        verify { spyLog.error(any(), any<MissingAPIKey>()) }
+    }
+
+    @Test
+    fun `Debounced flush with a push token logs a KlaviyoException on the timer thread instead of throwing`() {
+        every { stateMock.pushToken } returns PUSH_TOKEN
+        every { apiClientMock.enqueuePushToken(any(), any()) } throws MissingAPIKey()
+        StateSideEffects(stateMock, apiClientMock)
+
+        capturedStateChangeObserver.captured(StateChange.ProfileIdentifier(ProfileKey.EMAIL, null))
+        staticClock.execute(debounceTime.toLong())
+
+        verify(exactly = 1) { apiClientMock.enqueuePushToken(PUSH_TOKEN, any()) }
+        verify { spyLog.error(any(), any<MissingAPIKey>()) }
     }
 
     @Test
