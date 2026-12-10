@@ -16,6 +16,10 @@ import androidx.core.net.toUri
 import com.google.firebase.messaging.CommonNotificationBuilder
 import com.google.firebase.messaging.RemoteMessage
 import com.klaviyo.core.Constants.BUTTON_LINK_PARAMETER
+import com.klaviyo.core.Constants.CARD_ACTION_PARAMETER
+import com.klaviyo.core.Constants.CARD_LINK_PARAMETER
+import com.klaviyo.core.Constants.CARD_POSITION_PARAMETER
+import com.klaviyo.core.Constants.CARD_TITLE_PARAMETER
 import com.klaviyo.core.Constants.PACKAGE_PREFIX
 import com.klaviyo.core.Constants.TRACKING_PARAMETER
 import com.klaviyo.core.Registry
@@ -75,6 +79,20 @@ object KlaviyoRemoteMessage {
         (button as? ActionButton.UrlBearing)?.let {
             putExtra(PACKAGE_PREFIX + BUTTON_LINK_PARAMETER, it.url)
         }
+    }
+
+    /**
+     * Append the tapped carousel card's tracking data to its body intent, so `$opened_push` reports
+     * which card was opened. Mirrors [appendActionButtonExtras] and the iOS SDK's card properties;
+     * absent values are left out rather than sent empty.
+     *
+     * @param card The carousel card currently displayed, whose body tap this intent represents
+     */
+    internal fun Intent.appendCarouselCardExtras(card: CarouselCard) = apply {
+        putExtra(PACKAGE_PREFIX + CARD_POSITION_PARAMETER, card.position.toString())
+        card.title?.let { putExtra(PACKAGE_PREFIX + CARD_TITLE_PARAMETER, it) }
+        putExtra(PACKAGE_PREFIX + CARD_ACTION_PARAMETER, card.action.displayName)
+        card.action.link?.let { putExtra(PACKAGE_PREFIX + CARD_LINK_PARAMETER, it.toString()) }
     }
 
     /**
@@ -582,6 +600,26 @@ object KlaviyoRemoteMessage {
      * The destination of a carousel card's body tap, mirroring the `action_buttons` action types.
      */
     internal sealed class CarouselCardAction {
+        /**
+         * The action's `$opened_push` display name, shared with action buttons.
+         */
+        val displayName: String
+            get() = when (this) {
+                OpenApp -> ActionButton.DISPLAY_NAME_OPEN_APP
+                is DeepLink -> ActionButton.DISPLAY_NAME_DEEP_LINK
+                is OpenUrl -> ActionButton.DISPLAY_NAME_OPEN_URL
+            }
+
+        /**
+         * The card's destination link, or null for [OpenApp].
+         */
+        val link: Uri?
+            get() = when (this) {
+                OpenApp -> null
+                is DeepLink -> uri
+                is OpenUrl -> uri
+            }
+
         /**
          * Opens the app without navigating to a specific destination.
          */

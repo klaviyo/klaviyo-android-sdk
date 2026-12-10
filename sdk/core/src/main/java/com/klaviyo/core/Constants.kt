@@ -60,6 +60,31 @@ object Constants {
     const val BUTTON_LINK_PARAMETER = "Button Link"
 
     /**
+     * Intent extra key, and `$opened_push` property, holding the 1-based original position of the
+     * carousel card whose body was tapped. Stamped only on carousel body intents, as a string like
+     * every [PACKAGE_PREFIX] extra, and reported as an integer to match iOS.
+     */
+    const val CARD_POSITION_PARAMETER = "Card Position"
+
+    /**
+     * Intent extra key, and `$opened_push` property, holding the tapped carousel card's title.
+     * Absent when the card has none.
+     */
+    const val CARD_TITLE_PARAMETER = "Card Title"
+
+    /**
+     * Intent extra key, and `$opened_push` property, holding the tapped carousel card's action
+     * display name, the same values as `Button Action`.
+     */
+    const val CARD_ACTION_PARAMETER = "Card Action"
+
+    /**
+     * Intent extra key, and `$opened_push` property, holding the tapped carousel card's deep link or
+     * web URL. Absent on `open_app` cards.
+     */
+    const val CARD_LINK_PARAMETER = "Card Link"
+
+    /**
      * Intent extra key for the notification tag, used to dismiss the notification
      * when an action button is tapped and [handlePush] processes the intent.
      *

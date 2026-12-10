@@ -9,9 +9,11 @@ import com.klaviyo.pushFcm.KlaviyoNotification.Companion.BODY_KEY
 import com.klaviyo.pushFcm.KlaviyoNotification.Companion.KEY_VALUE_PAIRS_KEY
 import com.klaviyo.pushFcm.KlaviyoNotification.Companion.TITLE_KEY
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.ActionButton
+import com.klaviyo.pushFcm.KlaviyoRemoteMessage.CarouselCard
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.CarouselCardAction
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.actionButtons
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.appendActionButtonExtras
+import com.klaviyo.pushFcm.KlaviyoRemoteMessage.appendCarouselCardExtras
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.carouselCards
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.hasKlaviyoKeyValuePairs
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.isKlaviyoMessage
@@ -23,6 +25,7 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -480,6 +483,56 @@ class KlaviyoRemoteMessageTest : BaseTest() {
         verify { intent.putExtra("com.klaviyo.Button Label", "View Order") }
         verify { intent.putExtra("com.klaviyo.Button Action", "Deep Link") }
         verify { intent.putExtra("com.klaviyo.Button Link", "klaviyotest://order/123") }
+    }
+
+    private fun appendCardExtras(title: String?, action: CarouselCardAction): Intent {
+        val intent = mockk<Intent>(relaxed = true)
+        every { intent.putExtra(any<String>(), any<String>()) } returns intent
+        val card = CarouselCard(
+            position = 2,
+            imageUrl = mockk<URL>(),
+            title = title,
+            description = "Not reported",
+            action = action
+        )
+        intent.appendCarouselCardExtras(card)
+        return intent
+    }
+
+    @Test
+    fun `Test appendCarouselCardExtras omits title and link for an untitled OpenApp card`() {
+        val intent = appendCardExtras(title = null, action = CarouselCardAction.OpenApp)
+
+        verify { intent.putExtra("com.klaviyo.Card Position", "2") }
+        verify { intent.putExtra("com.klaviyo.Card Action", "Open App") }
+        verify(exactly = 0) { intent.putExtra("com.klaviyo.Card Title", any<String>()) }
+        verify(exactly = 0) { intent.putExtra("com.klaviyo.Card Link", any<String>()) }
+    }
+
+    @Test
+    fun `Test appendCarouselCardExtras adds tracking data for a DeepLink card`() {
+        val link = mockk<Uri>()
+        every { link.toString() } returns "klaviyotest://product/7"
+
+        val intent = appendCardExtras(title = "Boots", action = CarouselCardAction.DeepLink(link))
+
+        verify { intent.putExtra("com.klaviyo.Card Position", "2") }
+        verify { intent.putExtra("com.klaviyo.Card Title", "Boots") }
+        verify { intent.putExtra("com.klaviyo.Card Action", "Deep Link") }
+        verify { intent.putExtra("com.klaviyo.Card Link", "klaviyotest://product/7") }
+        // The description is display-only, like iOS.
+        verify(exactly = 0) { intent.putExtra(match { it.contains("Description") }, any<String>()) }
+    }
+
+    @Test
+    fun `Test appendCarouselCardExtras adds tracking data for an OpenUrl card`() {
+        val link = mockk<Uri>()
+        every { link.toString() } returns "https://example.com/boots"
+
+        val intent = appendCardExtras(title = "Boots", action = CarouselCardAction.OpenUrl(link))
+
+        verify { intent.putExtra("com.klaviyo.Card Action", "Open URL") }
+        verify { intent.putExtra("com.klaviyo.Card Link", "https://example.com/boots") }
     }
 
     @Test
