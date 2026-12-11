@@ -229,4 +229,153 @@ internal class InboxPushNormalizerTest : BaseTest() {
         assertNull(normalize(canonicalWith("notification_count" to null))?.pushContent()?.badge)
         assertNull(normalize(canonicalWith("notification_count" to "lots"))?.pushContent()?.badge)
     }
+
+    // Thumbnail rule
+
+    private fun thumbnailOf(imageType: String?, imageUrl: String = "https://cdn.example.com/a.png") =
+        normalize(canonicalWith("image_url" to imageUrl, "image_type" to imageType))?.thumbnailUrl
+
+    @Test
+    fun `an image extension or MIME type gives a thumbnail in any case`() {
+        listOf(
+            "jpg", "jpeg", "png", "gif", "webp",
+            "image/jpeg", "image/png", "image/gif", "image/webp",
+            "PNG", "Image/PNG", " png "
+        ).forEach { type ->
+            assertEquals("type '$type'", "https://cdn.example.com/a.png", thumbnailOf(type))
+        }
+    }
+
+    @Test
+    fun `a missing or blank image type gives a thumbnail`() {
+        assertEquals("https://cdn.example.com/a.png", thumbnailOf(null))
+        assertEquals("https://cdn.example.com/a.png", thumbnailOf(""))
+    }
+
+    @Test
+    fun `a type that is not an image gives no thumbnail but keeps the media`() {
+        listOf("mp4", "video/mp4", "audio/mpeg", "svg").forEach { type ->
+            val entity = normalize(
+                canonicalWith("image_url" to "https://cdn.example.com/a.mp4", "image_type" to type)
+            )
+
+            assertNull("type '$type'", entity?.thumbnailUrl)
+            assertEquals(
+                InboxRecordMedia("https://cdn.example.com/a.mp4", type),
+                entity?.pushContent()?.media
+            )
+        }
+    }
+
+    @Test
+    fun `a URL that is not http or https gives no thumbnail but keeps the media`() {
+        val entity = normalize(canonicalWith("image_url" to "ftp://cdn.example.com/a.png"))
+
+        assertNull(entity?.thumbnailUrl)
+        assertEquals("ftp://cdn.example.com/a.png", entity?.pushContent()?.media?.url)
+    }
+
+    @Test
+    fun `an http URL gives a thumbnail`() {
+        assertEquals(
+            "http://cdn.example.com/a.png",
+            thumbnailOf("png", "http://cdn.example.com/a.png")
+        )
+    }
+
+    // Custom data
+
+    @Test
+    fun `custom data is stringified by the shared rule`() {
+        val pairs = """{"on":true,"off":false,"n":3,"whole":1.0,"nested":{"b":1,"a":2},""" +
+            """"list":[1,2],"gone":null,"s":"x"}"""
+
+        assertEquals(
+            mapOf(
+                "on" to "1",
+                "off" to "0",
+                "n" to "3",
+                "whole" to "1",
+                "nested" to """{"a":2,"b":1}""",
+                "list" to "[1,2]",
+                "s" to "x"
+            ),
+            normalize(canonicalWith("key_value_pairs" to pairs))?.pushContent()?.customData
+        )
+    }
+
+    // Attribution
+
+    @Test
+    fun `attribution keeps tm, c, timestamp and the rest of _k except the push token`() {
+        val attribution = normalize(
+            canonicalWith("_k" to tracking("t" to "flow", "flag" to true, "n" to 2))
+        )?.toInboxMessage()?.attribution
+
+        assertEquals(TRANSMISSION_ID, attribution?.get("tm"))
+        assertEquals(COMPANY_ID, attribution?.get("c"))
+        assertEquals("2026-10-06T19:00:00.123456+00:00", attribution?.get("timestamp"))
+        assertEquals("flow", attribution?.get("t"))
+        assertEquals("1", attribution?.get("flag"))
+        assertEquals("2", attribution?.get("n"))
+        assertNull(attribution?.get("pt"))
+    }
+
+    // Unreadable pieces keep their defaults
+
+    @Test
+    fun `unreadable pieces keep their defaults and the push is still captured`() {
+        val entity = normalize(
+            canonicalWith(
+                "action_buttons" to "{not json",
+                "key_value_pairs" to "{not json",
+                "image_url" to "not a url",
+                "notification_count" to "lots",
+                "url" to null,
+                "web_url" to "javascript:alert(1)"
+            )
+        )
+
+        val content = entity?.pushContent()
+        assertEquals(emptyList<InboxRecordAction>(), content?.actions)
+        assertEquals(emptyMap<String, String>(), content?.customData)
+        assertNull(content?.media)
+        assertNull(entity?.thumbnailUrl)
+        assertNull(content?.badge)
+        assertEquals(
+            InboxRecordDestination(Constants.ACTION_TYPE_OPEN_APP, null),
+            entity?.defaultDestination
+        )
+        assertEquals(InboxMessageEntity.TYPE_PUSH, entity?.type)
+    }
+
+    // Expiry from the payload
+
+    private fun expiresAtOf(value: String?) = normalize(canonicalWith("expires_at" to value))?.expiresAt
+
+    @Test
+    fun `expires_at is stored as epoch milliseconds`() {
+        val expected = 1_798_124_351_000L // 2026-12-24T14:59:11Z
+
+        assertEquals(expected, expiresAtOf("2026-12-24T14:59:11+00:00"))
+        assertEquals(expected, expiresAtOf("2026-12-24T14:59:11Z"))
+        assertEquals(expected, expiresAtOf("2026-12-24T09:59:11-05:00"))
+        assertEquals(expected + 123, expiresAtOf("2026-12-24T14:59:11.123Z"))
+        assertEquals(expected + 123, expiresAtOf("2026-12-24T14:59:11.123456+00:00"))
+    }
+
+    @Test
+    fun `a missing or unreadable expires_at stores no expiry and still captures the push`() {
+        listOf(null, "", "abc", "2026-12-24", "2026-12-24T14:59:11", "1798124351").forEach { value ->
+            val entity = normalize(canonicalWith("expires_at" to value))
+
+            assertEquals("value '$value'", TRANSMISSION_ID, entity?.id)
+            assertNull("value '$value'", entity?.expiresAt)
+        }
+    }
+
+    @Test
+    fun `an expires_at in the past is stored as it is`() {
+        assertEquals(1_000L, expiresAtOf("1970-01-01T00:00:01Z"))
+    }
 }

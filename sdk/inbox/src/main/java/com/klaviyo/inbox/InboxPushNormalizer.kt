@@ -10,9 +10,9 @@ import com.klaviyo.pushFcm.KlaviyoRemoteMessage.actionButtons
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.body
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.imageUrl
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.isKlaviyoNotification
-import com.klaviyo.pushFcm.KlaviyoRemoteMessage.keyValuePairs
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.tapDestination
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.title
+import java.net.URL
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -23,6 +23,12 @@ import org.json.JSONObject
 internal object InboxPushNormalizer {
     private const val IMAGE_TYPE_KEY = "image_type"
     private const val BADGE_KEY = "notification_count"
+    private const val EXPIRES_AT_KEY = "expires_at"
+
+    private val THUMBNAIL_SCHEMES = setOf("http", "https")
+    private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif", "webp")
+    private val IMAGE_MIME_TYPES = IMAGE_EXTENSIONS.map { "image/${if (it == "jpg") "jpeg" else it}" }
+        .toSet()
 
     private const val TRANSMISSION_ID_KEY = "tm"
     private const val COMPANY_ID_KEY = "c"
@@ -39,9 +45,16 @@ internal object InboxPushNormalizer {
         get() = data[SEND_TO_INBOX_KEY]?.trim()?.lowercase() in SEND_TO_INBOX_OPT_IN_VALUES
 
     /**
-     * @return The entity, or null when the message isn't a Klaviyo notification or its tracking
-     *  data has no `tm` to use as the message ID, no `c` to use as the company ID, or no valid `timestamp`
-     *  to sort by
+     * A push is stored once it has all of:
+     *  - `_k`, and a title or a body. Either counts as present when the key is there, even as an
+     *    empty string, so only a push with neither key is dropped (`isKlaviyoNotification`).
+     *  - `_k.tm`, as the message ID, and `_k.c`, as the company ID, each non-blank
+     *  - `_k.timestamp` as a valid RFC 3339 time, to sort by
+     *
+     * Nothing else stops capture. A piece that cannot be read keeps its default: no value, an
+     * empty list or map, and a button that cannot be read is skipped.
+     *
+     * @return The entity, or null when the push fails one of those checks
      */
     fun RemoteMessage.toInboxMessageEntity(receivedAt: Long): InboxMessageEntity? {
         if (!isKlaviyoNotification) return null
@@ -57,15 +70,14 @@ internal object InboxPushNormalizer {
             return null
         }
 
-        val media = imageUrl?.toString()?.let {
-            InboxRecordMedia(it, data[IMAGE_TYPE_KEY]?.takeIf { type -> type.isNotBlank() })
-        }
+        val mediaType = data[IMAGE_TYPE_KEY]?.takeIf { it.isNotBlank() }
+        val media = imageUrl?.let { InboxRecordMedia(it.toString(), mediaType) }
         val content = InboxPushContentRecord(
             title = title,
             body = body,
             media = media,
             actions = actionButtons.orEmpty().map { it.toRecordAction() },
-            customData = keyValuePairs.orEmpty(),
+            customData = parseCustomData(data[Constants.KEY_VALUE_PAIRS]),
             badge = data[BADGE_KEY]?.trim()?.toIntOrNull(),
             receivedAt = receivedAt
         )
@@ -78,11 +90,37 @@ internal object InboxPushNormalizer {
             title = title,
             body = body,
             defaultDestination = tapDestination.toRecordDestination(),
-            thumbnailUrl = media?.url,
+            thumbnailUrl = imageUrl?.takeIf { it.isThumbnail(mediaType) }?.toString(),
             sentAt = sentAt,
             attributionJson = tracking.toString(),
+            expiresAt = Registry.clock.parseRfc3339(data[EXPIRES_AT_KEY]),
             contentJson = InboxContentCodec.encode(content)
         )
+    }
+
+    /**
+     * Reads the raw `key_value_pairs` rather than the system notification's parser, which turns a
+     * boolean into `true` or `false` and would change what notifications hand to host apps.
+     *
+     * @return The pairs as text by the rule in [toStringMap], or an empty map when absent or
+     *  malformed
+     */
+    private fun parseCustomData(json: String?): Map<String, String> = try {
+        json?.let { JSONObject(it).toStringMap() }.orEmpty()
+    } catch (e: JSONException) {
+        Registry.log.warning("Unable to parse Klaviyo push key-value pairs: ${e.message}")
+        emptyMap()
+    }
+
+    /**
+     * An image the host can download for a list row: an http or https URL whose [mediaType] is an
+     * image, or absent. A type is an image when it is an extension or a MIME type of jpg, jpeg,
+     * png, gif or webp, in any case. The full media stays in the push content either way.
+     */
+    private fun URL.isThumbnail(mediaType: String?): Boolean {
+        if (protocol.lowercase() !in THUMBNAIL_SCHEMES) return false
+        val type = mediaType?.trim()?.lowercase() ?: return true
+        return type in IMAGE_EXTENSIONS || type in IMAGE_MIME_TYPES
     }
 
     /**
