@@ -26,7 +26,7 @@ internal interface LocalInboxDataSource {
     suspend fun insert(message: InboxMessageEntity, retentionLimit: Int): InboxInsertResult
 
     /**
-     * One page of [companyId]'s messages that match the query's state filters, newest first. Empty
+     * One page of [companyId]'s messages that match the query's state filters and types, newest first. Empty
      * when nothing has ever been stored.
      */
     suspend fun fetchPage(companyId: String, query: InboxRecordQuery): InboxRecordPage
@@ -38,10 +38,10 @@ internal interface LocalInboxDataSource {
     suspend fun fetchMessage(companyId: String, messageId: String): InboxMessageEntity?
 
     /**
-     * The number of [companyId]'s messages that are unread and not archived. Zero when nothing
-     * has ever been stored.
+     * The number of [companyId]'s messages of [types] that are unread and not archived. Zero when
+     * nothing has ever been stored.
      */
-    suspend fun countUnread(companyId: String): Int
+    suspend fun countUnread(companyId: String, types: InboxTypeScope = InboxTypeScope.ALL): Int
 
     /**
      * Apply [change] to [companyId]'s message, stamping [updatedAt] when the change alters
@@ -58,8 +58,8 @@ internal interface LocalInboxDataSource {
     ): Boolean
 
     /**
-     * Apply [change] to every one of [companyId]'s messages that matches [isRead] and
-     * [isArchived], in one statement. Messages already in the target state are not touched, and
+     * Apply [change] to every one of [companyId]'s messages that matches [isRead], [isArchived]
+     * and [types], in one statement. Messages already in the target state are not touched, and
      * the rest are stamped with [updatedAt]. Emits [changes] once, only when something changed.
      *
      * @param isRead Only messages with this read state, or null for either
@@ -71,6 +71,7 @@ internal interface LocalInboxDataSource {
         change: InboxStateChange,
         isRead: Boolean?,
         isArchived: Boolean?,
+        types: InboxTypeScope,
         updatedAt: Long
     ): Int
 
@@ -98,6 +99,14 @@ internal interface LocalInboxDataSource {
      */
     suspend fun clearByCompanyId(companyId: String): Int
 
+    /**
+     * Remove [companyId]'s messages of [types] and emit once when it removed any. Other types and
+     * other companies' messages stay.
+     *
+     * @return How many messages were removed
+     */
+    suspend fun clearByCompanyIdAndTypes(companyId: String, types: InboxTypeScope): Int
+
     suspend fun clearAll()
 }
 
@@ -115,12 +124,14 @@ internal data class InboxRecordPosition(val sentAt: Long, val id: String)
  * @property after Null for the first page
  * @property isRead Only messages with this read state, or null for either
  * @property isArchived Only messages with this archived state, or null for either
+ * @property types Only messages of these types
  */
 internal data class InboxRecordQuery(
     val pageSize: Int,
     val after: InboxRecordPosition?,
     val isRead: Boolean? = null,
-    val isArchived: Boolean? = null
+    val isArchived: Boolean? = null,
+    val types: InboxTypeScope = InboxTypeScope.ALL
 )
 
 /**

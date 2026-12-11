@@ -23,6 +23,32 @@ class InboxQueryTest {
     }
 
     @Test
+    fun `a query defaults to every type`() {
+        assertEquals(null, InboxQuery().types)
+    }
+
+    @Test
+    fun `queries with different types are not equal`() {
+        val push = InboxQuery(types = setOf(InboxMessageType.PUSH))
+
+        assertNotEquals(InboxQuery(), push)
+        assertNotEquals(push, InboxQuery(types = setOf(InboxMessageType.UNKNOWN)))
+        assertNotEquals(InboxQuery(), InboxQuery(types = emptySet()))
+        assertEquals(push, InboxQuery(types = setOf(InboxMessageType.PUSH)))
+        assertEquals(push.hashCode(), InboxQuery(types = setOf(InboxMessageType.PUSH)).hashCode())
+    }
+
+    @Test
+    fun `a query keeps the types it was built with when the caller's set changes`() {
+        val types = mutableSetOf(InboxMessageType.PUSH)
+        val query = InboxQuery(types = types)
+
+        types += InboxMessageType.UNKNOWN
+
+        assertEquals(setOf(InboxMessageType.PUSH), query.types)
+    }
+
+    @Test
     fun `queries with different filters are not equal`() {
         assertNotEquals(InboxQuery(), InboxQuery(readFilter = InboxReadFilter.UNREAD))
         assertNotEquals(InboxQuery(), InboxQuery(archiveFilter = InboxArchiveFilter.ALL))

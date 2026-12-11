@@ -53,8 +53,19 @@ object KlaviyoInbox {
      * @see MobileInbox.fetchUnreadCount
      */
     @JvmStatic
-    fun fetchUnreadCount(callback: InboxCountCallback) =
-        deliver(callback::onResult) { it.fetchUnreadCount() }
+    fun fetchUnreadCount(callback: InboxCountCallback) = fetchUnreadCount(null, callback)
+
+    /**
+     * Delivers the unread count of [types], or of every type when [types] is null.
+     *
+     * @see MobileInbox.fetchUnreadCount
+     */
+    @JvmStatic
+    fun fetchUnreadCount(types: Set<InboxMessageType>?, callback: InboxCountCallback) {
+        // The call runs later on the SDK dispatcher, so keep the types as they are now
+        val snapshot = types?.toSet()
+        deliver(callback::onResult) { it.fetchUnreadCount(snapshot) }
+    }
 
     /**
      * @see MobileInbox.updateMessageState
@@ -131,7 +142,19 @@ object KlaviyoInbox {
      * @see MobileInbox.clearAll
      */
     @JvmStatic
-    fun clearAll(callback: InboxClearCallback) = deliver(callback::onResult) { it.clearAll() }
+    fun clearAll(callback: InboxClearCallback) = clearAll(null, callback)
+
+    /**
+     * Delivers how many messages were removed, of [types], or of every type when [types] is null.
+     *
+     * @see MobileInbox.clearAll
+     */
+    @JvmStatic
+    fun clearAll(types: Set<InboxMessageType>?, callback: InboxClearCallback) {
+        // The call runs later on the SDK dispatcher, so keep the types as they are now
+        val snapshot = types?.toSet()
+        deliver(callback::onResult) { it.clearAll(snapshot) }
+    }
 
     /**
      * Calls [listener] on the main thread whenever the inbox's messages change, until it is
