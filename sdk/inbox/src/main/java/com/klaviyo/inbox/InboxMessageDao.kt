@@ -21,10 +21,10 @@ internal abstract class InboxMessageDao {
     @Query(
         """
         DELETE FROM ${InboxMessageEntity.TABLE_NAME}
-        WHERE companyId = :companyId AND transmissionId NOT IN (
-            SELECT transmissionId FROM ${InboxMessageEntity.TABLE_NAME}
+        WHERE companyId = :companyId AND id NOT IN (
+            SELECT id FROM ${InboxMessageEntity.TABLE_NAME}
             WHERE companyId = :companyId
-            ORDER BY sentAt DESC, transmissionId DESC
+            ORDER BY sentAt DESC, id DESC
             LIMIT :limit
         )
         """
@@ -43,26 +43,26 @@ internal abstract class InboxMessageDao {
         return inserted
     }
 
-    @Query("SELECT * FROM ${InboxMessageEntity.TABLE_NAME} WHERE transmissionId = :transmissionId")
-    abstract suspend fun get(transmissionId: String): InboxMessageEntity?
+    @Query("SELECT * FROM ${InboxMessageEntity.TABLE_NAME} WHERE id = :id")
+    abstract suspend fun get(id: String): InboxMessageEntity?
 
     /**
      * The company's transmission IDs, newest first by send time
      */
     @Query(
         """
-        SELECT transmissionId FROM ${InboxMessageEntity.TABLE_NAME}
+        SELECT id FROM ${InboxMessageEntity.TABLE_NAME}
         WHERE companyId = :companyId
-        ORDER BY sentAt DESC, transmissionId DESC
+        ORDER BY sentAt DESC, id DESC
         """
     )
-    abstract suspend fun transmissionIdsByCompanyId(companyId: String): List<String>
+    abstract suspend fun idsByCompanyId(companyId: String): List<String>
 
     /**
      * One page of the company's messages, newest first by send time. A null [afterSentAt]
      * starts at the newest message. A null [isRead] or [isArchived] matches either state.
      *
-     * Pages by keyset on (sentAt, transmissionId), the order the index and retention use, so a
+     * Pages by keyset on (sentAt, id), the order the index and retention use, so a
      * message captured or removed between pages never shifts the page boundary.
      */
     @Query(
@@ -71,11 +71,11 @@ internal abstract class InboxMessageDao {
         WHERE companyId = :companyId
             AND (
                 :afterSentAt IS NULL OR sentAt < :afterSentAt
-                OR (sentAt = :afterSentAt AND transmissionId < :afterId)
+                OR (sentAt = :afterSentAt AND id < :afterId)
             )
             AND (:isRead IS NULL OR isRead = :isRead)
             AND (:isArchived IS NULL OR isArchived = :isArchived)
-        ORDER BY sentAt DESC, transmissionId DESC
+        ORDER BY sentAt DESC, id DESC
         LIMIT :limit
         """
     )
@@ -89,9 +89,9 @@ internal abstract class InboxMessageDao {
     ): List<InboxMessageEntity>
 
     /**
-     * Sets the company's messages with the given [transmissionIds] to [isRead], stamping
+     * Sets the company's messages with the given [ids] to [isRead], stamping
      * [updatedAt] on the ones that change. A message already at [isRead] is not matched, so it
-     * keeps its timestamp. Keep [transmissionIds] within [MAX_IDS_PER_STATEMENT].
+     * keeps its timestamp. Keep [ids] within [MAX_IDS_PER_STATEMENT].
      *
      * @return How many messages changed
      */
@@ -100,20 +100,20 @@ internal abstract class InboxMessageDao {
         UPDATE ${InboxMessageEntity.TABLE_NAME}
         SET isRead = :isRead, updatedAt = :updatedAt
         WHERE companyId = :companyId AND isRead != :isRead
-            AND transmissionId IN (:transmissionIds)
+            AND id IN (:ids)
         """
     )
     protected abstract suspend fun setReadForIds(
         companyId: String,
         isRead: Boolean,
-        transmissionIds: List<String>,
+        ids: List<String>,
         updatedAt: Long
     ): Int
 
     /**
-     * Sets the company's messages with the given [transmissionIds] to [isArchived], stamping
+     * Sets the company's messages with the given [ids] to [isArchived], stamping
      * [updatedAt] on the ones that change. A message already at [isArchived] is not matched, so it
-     * keeps its timestamp. Keep [transmissionIds] within [MAX_IDS_PER_STATEMENT].
+     * keeps its timestamp. Keep [ids] within [MAX_IDS_PER_STATEMENT].
      *
      * @return How many messages changed
      */
@@ -122,13 +122,13 @@ internal abstract class InboxMessageDao {
         UPDATE ${InboxMessageEntity.TABLE_NAME}
         SET isArchived = :isArchived, updatedAt = :updatedAt
         WHERE companyId = :companyId AND isArchived != :isArchived
-            AND transmissionId IN (:transmissionIds)
+            AND id IN (:ids)
         """
     )
     protected abstract suspend fun setArchivedForIds(
         companyId: String,
         isArchived: Boolean,
-        transmissionIds: List<String>,
+        ids: List<String>,
         updatedAt: Long
     ): Int
 
@@ -147,12 +147,12 @@ internal abstract class InboxMessageDao {
         """
         UPDATE ${InboxMessageEntity.TABLE_NAME}
         SET isRead = :isRead, updatedAt = :updatedAt
-        WHERE companyId = :companyId AND transmissionId = :transmissionId AND isRead != :isRead
+        WHERE companyId = :companyId AND id = :id AND isRead != :isRead
         """
     )
     protected abstract suspend fun setRead(
         companyId: String,
-        transmissionId: String,
+        id: String,
         isRead: Boolean,
         updatedAt: Long
     ): Int
@@ -161,13 +161,13 @@ internal abstract class InboxMessageDao {
         """
         UPDATE ${InboxMessageEntity.TABLE_NAME}
         SET isArchived = :isArchived, updatedAt = :updatedAt
-        WHERE companyId = :companyId AND transmissionId = :transmissionId
+        WHERE companyId = :companyId AND id = :id
             AND isArchived != :isArchived
         """
     )
     protected abstract suspend fun setArchived(
         companyId: String,
-        transmissionId: String,
+        id: String,
         isArchived: Boolean,
         updatedAt: Long
     ): Int
@@ -223,10 +223,10 @@ internal abstract class InboxMessageDao {
     @Query(
         """
         SELECT COUNT(*) FROM ${InboxMessageEntity.TABLE_NAME}
-        WHERE companyId = :companyId AND transmissionId = :transmissionId
+        WHERE companyId = :companyId AND id = :id
         """
     )
-    protected abstract suspend fun count(companyId: String, transmissionId: String): Int
+    protected abstract suspend fun count(companyId: String, id: String): Int
 
     /**
      * Applies [change] to the company's message, stamping
@@ -239,19 +239,19 @@ internal abstract class InboxMessageDao {
     @Transaction
     open suspend fun updateState(
         companyId: String,
-        transmissionId: String,
+        id: String,
         change: InboxStateChange,
         updatedAt: Long
     ): InboxStateUpdate {
         val altered = when (change) {
-            InboxStateChange.MARK_READ -> setRead(companyId, transmissionId, true, updatedAt)
-            InboxStateChange.MARK_UNREAD -> setRead(companyId, transmissionId, false, updatedAt)
-            InboxStateChange.ARCHIVE -> setArchived(companyId, transmissionId, true, updatedAt)
-            InboxStateChange.UNARCHIVE -> setArchived(companyId, transmissionId, false, updatedAt)
+            InboxStateChange.MARK_READ -> setRead(companyId, id, true, updatedAt)
+            InboxStateChange.MARK_UNREAD -> setRead(companyId, id, false, updatedAt)
+            InboxStateChange.ARCHIVE -> setArchived(companyId, id, true, updatedAt)
+            InboxStateChange.UNARCHIVE -> setArchived(companyId, id, false, updatedAt)
         }
         return when {
             altered > 0 -> InboxStateUpdate.ALTERED
-            count(companyId, transmissionId) > 0 -> InboxStateUpdate.UNCHANGED
+            count(companyId, id) > 0 -> InboxStateUpdate.UNCHANGED
             else -> InboxStateUpdate.NOT_FOUND
         }
     }
@@ -280,7 +280,7 @@ internal abstract class InboxMessageDao {
     }
 
     /**
-     * Applies [change] to the company's messages with the given [transmissionIds], as
+     * Applies [change] to the company's messages with the given [ids], as
      * [updateState] does for one. Duplicates count once. The IDs go to SQLite in chunks, since it
      * limits the variables in one statement, and the chunks share one transaction so the call
      * changes everything or nothing.
@@ -291,9 +291,9 @@ internal abstract class InboxMessageDao {
     open suspend fun updateStateForIds(
         companyId: String,
         change: InboxStateChange,
-        transmissionIds: List<String>,
+        ids: List<String>,
         updatedAt: Long
-    ): Int = transmissionIds.distinct().chunked(MAX_IDS_PER_STATEMENT).sumOf { ids ->
+    ): Int = ids.distinct().chunked(MAX_IDS_PER_STATEMENT).sumOf { ids ->
         when (change) {
             InboxStateChange.MARK_READ -> setReadForIds(companyId, true, ids, updatedAt)
             InboxStateChange.MARK_UNREAD -> setReadForIds(companyId, false, ids, updatedAt)

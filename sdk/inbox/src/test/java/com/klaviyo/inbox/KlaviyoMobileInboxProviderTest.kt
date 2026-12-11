@@ -58,7 +58,7 @@ internal class KlaviyoMobileInboxProviderTest : BaseTest() {
         val repository = mockk<InboxRepository>()
         Registry.register<InboxRepository>(repository)
         registerState()
-        val message = inboxMessageEntity(transmissionId = "tm-7").toInboxMessage()
+        val message = inboxMessageEntity(id = "tm-7").toInboxMessage()
         val captured = slot<Event>()
         every { mockState.createEvent(capture(captured), any()) } answers { firstArg() }
 
@@ -74,7 +74,7 @@ internal class KlaviyoMobileInboxProviderTest : BaseTest() {
         val repository = mockk<InboxRepository>()
         Registry.register<InboxRepository>(repository)
         registerState()
-        val message = inboxMessageEntity(transmissionId = "tm-7").toInboxMessage()
+        val message = inboxMessageEntity(id = "tm-7").toInboxMessage()
         coEvery { repository.fetchMessage("tm-7") } returns message
         val captured = slot<Event>()
         every { mockState.createEvent(capture(captured), any()) } answers { firstArg() }
@@ -91,7 +91,7 @@ internal class KlaviyoMobileInboxProviderTest : BaseTest() {
         Registry.register<InboxRepository>(repository)
         registerState()
         val message = inboxMessageEntity(
-            transmissionId = "tm-7",
+            id = "tm-7",
             actions = listOf(
                 InboxRecordAction(
                     "a1",
@@ -127,7 +127,7 @@ internal class KlaviyoMobileInboxProviderTest : BaseTest() {
         val repository = mockk<InboxRepository>()
         Registry.register<InboxRepository>(repository)
         registerState()
-        val message = inboxMessageEntity(transmissionId = "tm-7").toInboxMessage()
+        val message = inboxMessageEntity(id = "tm-7").toInboxMessage()
         coEvery { repository.fetchMessage("tm-7") } returns message
 
         assertFalse(KlaviyoMobileInboxProvider().mobileInbox.trackMessageClick("tm-7", "nope"))
@@ -136,9 +136,51 @@ internal class KlaviyoMobileInboxProviderTest : BaseTest() {
     }
 
     @Test
+    fun `a default click on an unknown message still enqueues the event`() = runBlocking {
+        val repository = mockk<InboxRepository>()
+        Registry.register<InboxRepository>(repository)
+        registerState()
+        val message = inboxMessageEntity(id = "tm-7", type = "coupon", contentJson = "{}")
+            .toInboxMessage()
+        coEvery { repository.fetchMessage("tm-7") } returns message
+        every { mockState.createEvent(any(), any()) } answers { firstArg() }
+
+        assertTrue(KlaviyoMobileInboxProvider().mobileInbox.trackMessageClick("tm-7"))
+
+        verify(exactly = 1) { mockState.createEvent(any(), any()) }
+    }
+
+    @Test
+    fun `a click on a button of an unknown message enqueues nothing`() = runBlocking {
+        val repository = mockk<InboxRepository>()
+        Registry.register<InboxRepository>(repository)
+        registerState()
+        val message = inboxMessageEntity(id = "tm-7", type = "coupon", contentJson = "{}")
+            .toInboxMessage()
+        coEvery { repository.fetchMessage("tm-7") } returns message
+
+        assertFalse(KlaviyoMobileInboxProvider().mobileInbox.trackMessageClick("tm-7", "a1"))
+
+        verify(exactly = 0) { mockState.createEvent(any(), any()) }
+    }
+
+    @Test
+    fun `a default click on a message with a damaged content blob still enqueues the event`() =
+        runBlocking {
+            val repository = mockk<InboxRepository>()
+            Registry.register<InboxRepository>(repository)
+            registerState()
+            val message = inboxMessageEntity(id = "tm-7", contentJson = "{not json").toInboxMessage()
+            coEvery { repository.fetchMessage("tm-7") } returns message
+            every { mockState.createEvent(any(), any()) } answers { firstArg() }
+
+            assertTrue(KlaviyoMobileInboxProvider().mobileInbox.trackMessageClick("tm-7"))
+        }
+
+    @Test
     fun `a malformed click enqueues nothing`() {
         registerState()
-        val message = inboxMessageEntity(transmissionId = "").toInboxMessage()
+        val message = inboxMessageEntity(id = "").toInboxMessage()
 
         KlaviyoMobileInboxProvider().mobileInbox.trackMessageClick(message)
 

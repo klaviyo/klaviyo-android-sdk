@@ -37,10 +37,33 @@ internal class RoomInboxDataSource(
 
     private val appContext by lazy { contextProvider().applicationContext }
 
-    private val databaseDelegate = lazy {
+    private val databaseDelegate = lazy { openDatabase() }
+
+    private fun buildDatabase() =
         Room.databaseBuilder(appContext, InboxDatabase::class.java, databaseName)
             .fallbackToDestructiveMigrationOnDowngrade()
             .build()
+
+    /**
+     * Opens the database. The schema is version 1 and was edited in place before release, so a file
+     * written by an earlier pre-release build has the same version but a different identity, which
+     * Room reports as an [IllegalStateException] instead of migrating. That file is deleted and
+     * created again, which loses the messages in it. A released build never takes this path.
+     */
+    private fun openDatabase(): InboxDatabase {
+        val database = buildDatabase()
+        return try {
+            database.openHelper.writableDatabase
+            database
+        } catch (e: IllegalStateException) {
+            Registry.log.warning(
+                "Mobile Inbox database does not match this version, recreating it",
+                e
+            )
+            database.close()
+            appContext.deleteDatabase(databaseName)
+            buildDatabase()
+        }
     }
 
     /**
@@ -75,7 +98,7 @@ internal class RoomInboxDataSource(
         val rows = dao().pageNewestFirst(
             companyId,
             query.after?.sentAt,
-            query.after?.transmissionId,
+            query.after?.id,
             query.isRead,
             query.isArchived,
             limit = query.pageSize + 1
