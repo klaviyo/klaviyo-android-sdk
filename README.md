@@ -1324,6 +1324,7 @@ and its [view model](sample/src/main/java/com/klaviyo/sample/InboxViewModel.kt).
 
 > ⚠️ **Important**: Capture is best-effort. A push is not captured when:
 > - The payload does not set `send_to_inbox` to `true` or `1` (a missing, `false` or `0` value opts the push out of the inbox).
+> - The payload has neither a title nor a body, or lacks Klaviyo's tracking data (the message ID, the company and a send time).
 > - Notifications are disabled for your app (Android 13+ `POST_NOTIFICATIONS` denied, or turned off in settings).
 >   The push can still arrive as a data message, but it is not added to the inbox, so the inbox can be missing
 >   messages the user never saw.
@@ -1334,6 +1335,38 @@ The module ships its own consumer ProGuard/R8 rules, so no additional rules are 
 
 Reads and state changes cover the company the SDK was initialized with, so they return empty results until
 `Klaviyo.initialize` has run.
+
+### The Message Model
+An `InboxMessage` is an envelope plus typed content. The envelope holds what every kind of message has:
+
+| Property | Meaning |
+|---|---|
+| `id` | The push's transmission ID, unique across the inbox |
+| `title`, `body` | The text to show in a list row |
+| `thumbnailUrl` | A small image for the row, or null (see below) |
+| `defaultDestination` | Where a tap on the message leads. The SDK does not navigate |
+| `sentAt` | When Klaviyo sent the message, in epoch milliseconds |
+| `delivery` | How the message reached the device. `captured` for a push the SDK stored |
+| `state` | `isRead` and `isArchived`, which are kept on the device only |
+| `attribution` | Klaviyo's attribution values for the message, as strings |
+| `content` | `InboxContent.Push`, with the full title and body, `media`, `actions`, `customData`, `badge` and `receivedAt`, or `InboxContent.Unknown` |
+
+`InboxMessage.type` is `InboxMessageType.PUSH` for push content. A message whose kind this version of the SDK does
+not recognise has `InboxMessageType.UNKNOWN` and `InboxContent.Unknown`, which keeps the raw type and JSON and has no
+buttons. Show its envelope title and body in a generic row. A new content type is added in a major version, and because
+`types` defaults to every type, it reaches every host when they upgrade.
+
+`thumbnailUrl` is set only when the push's `image_url` is an http or https URL and its `image_type` is an image
+(`jpg`, `jpeg`, `png`, `gif` or `webp`, as an extension or a MIME type, in any case) or missing. A push with a
+video or other media type has no thumbnail, and the push content's `media` still holds its URL and type.
+
+A message that carries an `expires_at` time is removed from the device once that time has passed, and is not returned
+by a page or counted. A message without one stays until retention removes it.
+
+> **Upgrading from a pre-release build:** the inbox database layout changed before release. A device that has the
+> database of an earlier pre-release build gets a new, empty one, so the messages that build captured are lost. No
+> release has stored messages in the earlier layout, so released versions are not affected. During development, clearing
+> the app's data does the same.
 
 ### Fetching Messages
 `Klaviyo.mobileInbox.fetchPage` returns one page of messages, newest first. By default a page holds unarchived
