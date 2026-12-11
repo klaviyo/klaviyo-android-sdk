@@ -32,7 +32,9 @@ internal class InboxTypeScope private constructor(
         get() = if (matchesAll) {
             ALL_KEY
         } else {
-            (named + listOfNotNull(UNKNOWN_KEY.takeIf { includeUnknown })).sorted().joinToString(",")
+            (named + listOfNotNull(UNKNOWN_KEY.takeIf { includeUnknown })).sorted().joinToString(
+                ","
+            )
         }
 
     companion object {
