@@ -3,8 +3,13 @@ package com.klaviyo.inbox
 import kotlinx.coroutines.flow.Flow
 
 /**
- * The on-device inbox store. Enforces deduplication and retention so every caller gets the same
- * behavior.
+ * The on-device inbox store. Enforces deduplication, retention and expiry so every caller gets the
+ * same behavior.
+ *
+ * A message expires when its `expiresAt` is set and at or before the current time. Expired messages
+ * are deleted when the store opens and before a page, an unread count or a bulk state change, and
+ * a page or count never includes one. A message with no `expiresAt` never expires. Deleting
+ * expired messages emits [changes] like any other removal.
  */
 internal interface LocalInboxDataSource {
     /**
