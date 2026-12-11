@@ -50,22 +50,12 @@ private fun InboxRecordDestination.toInboxDestination() =
     InboxDestination(InboxDestinationType.fromRawValue(type), url)
 
 /**
- * Every entry of the stored `_k` object with its value as text: a boolean is "1" or "0", a
- * number is its text, a nested value is compact JSON, and a null is dropped.
+ * Every entry of the stored `_k` object as text, by the rule in [toStringMap]
  */
 private fun String?.toAttributionMap(): Map<String, String> {
     if (this == null) return emptyMap()
     return try {
-        val json = JSONObject(this)
-        buildMap {
-            json.keys().forEach { key ->
-                when (val value = json.get(key)) {
-                    JSONObject.NULL -> Unit
-                    is Boolean -> put(key, if (value) "1" else "0")
-                    else -> put(key, value.toString())
-                }
-            }
-        }
+        JSONObject(this).toStringMap()
     } catch (e: JSONException) {
         Registry.log.warning("Stored inbox attribution is not valid JSON", e)
         emptyMap()
