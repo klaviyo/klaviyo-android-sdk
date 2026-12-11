@@ -75,7 +75,9 @@ interface MobileInbox {
      * For callers that keep only a message ID, such as a wrapper SDK.
      *
      * Nothing is recorded when the message is no longer stored, since the stored push is what
-     * the event is attributed from, or when [actionId] names no button on the message.
+     * the event is attributed from, or when [actionId] names no button on the message. A message
+     * of an unrecognised kind ([InboxContent.Unknown]) has no buttons, so a tap on the message
+     * itself records a click and any [actionId] records nothing.
      *
      * @param messageId The tapped message's [InboxMessage.id]
      * @param actionId The tapped button's [InboxAction.id], or null for a tap on the message itself
