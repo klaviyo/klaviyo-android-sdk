@@ -9,6 +9,7 @@ import com.klaviyo.inbox.InboxCursor
 import com.klaviyo.inbox.InboxException
 import com.klaviyo.inbox.InboxFilter
 import com.klaviyo.inbox.InboxMessage
+import com.klaviyo.inbox.InboxMessageType
 import com.klaviyo.inbox.InboxQuery
 import com.klaviyo.inbox.InboxReadFilter
 import com.klaviyo.inbox.InboxStateChange
@@ -39,6 +40,8 @@ class InboxViewModel : ViewModel() {
      * @property unreadCount Unread, unarchived messages, which is what an inbox badge shows
      * @property pages The pages loaded so far for the current filters, newest first
      * @property nextCursor Where the next page starts, or null on the last page
+     * @property types Which message types every read and bulk call below is scoped to, or null for every
+     *  type. An app that shows only some types passes them everywhere, like this.
      * @property pageSize Messages per page, kept small so a few pushes span several pages
      * @property notice The outcome of the latest state change or click, or null
      * @property error Why the latest read failed, or null
@@ -49,6 +52,7 @@ class InboxViewModel : ViewModel() {
         val nextCursor: InboxCursor? = null,
         val readFilter: InboxReadFilter = InboxReadFilter.ALL,
         val archiveFilter: InboxArchiveFilter = InboxArchiveFilter.ACTIVE,
+        val types: Set<InboxMessageType>? = null,
         val pageSize: Int = DEFAULT_PAGE_SIZE,
         val changeSignals: Int = 0,
         val notice: String? = null,
@@ -86,6 +90,16 @@ class InboxViewModel : ViewModel() {
         reload()
     }
 
+    /**
+     * A cursor only continues the query it came from, so changing the types starts over from the first
+     * page, which [reload] does.
+     */
+    fun setTypes(types: Set<InboxMessageType>?) {
+        if (types == _state.value.types) return
+        _state.update { it.copy(types = types) }
+        reload()
+    }
+
     fun setPageSize(size: Int) {
         val clamped = size.coerceIn(InboxQuery.MIN_PAGE_SIZE, InboxQuery.MAX_PAGE_SIZE)
         if (clamped == _state.value.pageSize) return
@@ -106,7 +120,7 @@ class InboxViewModel : ViewModel() {
         viewModelScope.launch {
             val current = _state.value
             val result = try {
-                val count = Klaviyo.mobileInbox.fetchUnreadCount()
+                val count = Klaviyo.mobileInbox.fetchUnreadCount(current.types)
                 Result.success(count to fetchPage(current, cursor = null))
             } catch (e: CancellationException) {
                 throw e
@@ -172,7 +186,8 @@ class InboxViewModel : ViewModel() {
             pageSize = state.pageSize,
             cursor = cursor,
             readFilter = state.readFilter,
-            archiveFilter = state.archiveFilter
+            archiveFilter = state.archiveFilter,
+            types = state.types
         )
     )
 
@@ -186,7 +201,7 @@ class InboxViewModel : ViewModel() {
     fun archiveAll() = run {
         val count = Klaviyo.mobileInbox.updateMessageState(
             InboxStateChange.ARCHIVE,
-            InboxFilter.where(InboxReadFilter.ALL, InboxArchiveFilter.ACTIVE)
+            InboxFilter.where(InboxReadFilter.ALL, InboxArchiveFilter.ACTIVE, _state.value.types)
         )
         "Archived $count message(s)"
     }
@@ -195,7 +210,7 @@ class InboxViewModel : ViewModel() {
     fun markAllRead() = run {
         val count = Klaviyo.mobileInbox.updateMessageState(
             InboxStateChange.MARK_READ,
-            InboxFilter.where(InboxReadFilter.UNREAD, InboxArchiveFilter.ACTIVE)
+            InboxFilter.where(InboxReadFilter.UNREAD, InboxArchiveFilter.ACTIVE, _state.value.types)
         )
         "Marked $count message(s) read"
     }
@@ -204,14 +219,14 @@ class InboxViewModel : ViewModel() {
     fun unarchiveAll() = run {
         val count = Klaviyo.mobileInbox.updateMessageState(
             InboxStateChange.UNARCHIVE,
-            InboxFilter.where(InboxReadFilter.ALL, InboxArchiveFilter.ARCHIVED)
+            InboxFilter.where(InboxReadFilter.ALL, InboxArchiveFilter.ARCHIVED, _state.value.types)
         )
         "Restored $count message(s)"
     }
 
-    /** Removes the current company's messages from this device, without resetting the profile */
+    /** Removes the current types' messages from this device, without resetting the profile */
     fun clearAll() = run {
-        val clearedMessageCount = Klaviyo.mobileInbox.clearAll()
+        val clearedMessageCount = Klaviyo.mobileInbox.clearAll(_state.value.types)
         "Removed $clearedMessageCount message(s)"
     }
 

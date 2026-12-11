@@ -71,6 +71,7 @@ import com.klaviyo.inbox.InboxAction
 import com.klaviyo.inbox.InboxArchiveFilter
 import com.klaviyo.inbox.InboxContent
 import com.klaviyo.inbox.InboxMessage
+import com.klaviyo.inbox.InboxMessageType
 import com.klaviyo.inbox.InboxReadFilter
 import com.klaviyo.inbox.InboxStateChange
 import com.klaviyo.sample.ui.theme.KlaviyoAndroidSdkTheme
@@ -319,6 +320,7 @@ private fun InboxScreen(viewModel: InboxViewModel, onBack: () -> Unit) {
             state = state,
             messageCount = messages.size,
             onPageSize = viewModel::setPageSize,
+            onTypes = viewModel::setTypes,
             onDismiss = { showDeveloper = false }
         )
     }
@@ -508,6 +510,7 @@ private fun MessageSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            MessageFacts(message)
             ContentDetails(message.content, onTapAction)
             val destination = message.defaultDestination
             Text(
@@ -522,6 +525,35 @@ private fun MessageSheet(
             ) {
                 Text(if (message.state.isArchived) "Unarchive" else "Archive")
             }
+        }
+    }
+}
+
+/**
+ * The envelope's type, delivery and attribution, and the push's badge, so a tester can check what
+ * capture stored for each rule.
+ */
+@Composable
+private fun MessageFacts(message: InboxMessage) {
+    val push = (message.content as? InboxContent.Push)?.content
+    val facts = buildList {
+        add("Type: ${message.type}")
+        add("Delivery: ${message.delivery.rawValue}")
+        push?.badge?.let { add("Badge: $it") }
+        push?.media?.let { add("Media: ${it.type ?: "no type"} ${it.url}") }
+        if (message.attribution.isNotEmpty()) {
+            add(
+                "Attribution: " + message.attribution.entries.joinToString { "${it.key}=${it.value}" }
+            )
+        }
+    }
+    Column(modifier = Modifier.semantics { testTag = InboxTestTags.DETAIL_FACTS }) {
+        facts.forEach {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -555,6 +587,7 @@ private fun DeveloperSheet(
     state: InboxViewModel.State,
     messageCount: Int,
     onPageSize: (Int) -> Unit,
+    onTypes: (Set<InboxMessageType>?) -> Unit,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -591,6 +624,30 @@ private fun DeveloperSheet(
                     modifier = Modifier.semantics { testTag = InboxTestTags.PAGE_SIZE_INCREASE }
                 ) { Text("+") }
             }
+            Text(
+                text = "Types: ${state.types?.joinToString { it.name } ?: "all"}",
+                modifier = Modifier.semantics { testTag = InboxTestTags.TYPES_VALUE }
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { onTypes(null) },
+                    modifier = Modifier.semantics { testTag = InboxTestTags.TYPES_ALL }
+                ) { Text("All") }
+                OutlinedButton(
+                    onClick = { onTypes(setOf(InboxMessageType.PUSH)) },
+                    modifier = Modifier.semantics { testTag = InboxTestTags.TYPES_PUSH }
+                ) { Text("Push") }
+                OutlinedButton(
+                    onClick = { onTypes(setOf(InboxMessageType.UNKNOWN)) },
+                    modifier = Modifier.semantics { testTag = InboxTestTags.TYPES_UNKNOWN }
+                ) { Text("Unknown") }
+            }
+            Text(
+                text = "Reads, counts, bulk changes and Clear all follow the types. Changing them starts " +
+                    "over from the first page, since a cursor only continues the types it was issued for.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Text(
                 text = "Change signals: ${state.changeSignals}",
                 modifier = Modifier.semantics { testTag = InboxTestTags.CHANGE_SIGNAL_COUNT }
