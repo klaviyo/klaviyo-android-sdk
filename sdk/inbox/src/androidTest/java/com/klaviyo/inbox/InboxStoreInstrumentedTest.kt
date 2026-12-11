@@ -1352,11 +1352,130 @@ class InboxStoreInstrumentedTest {
         )
     }
 
+    // Expiry
+    private var clockMillis = 10_000L
+
+    private fun openClockedSource() =
+        RoomInboxDataSource(context, databaseName, now = { clockMillis })
+            .also { openSources += it }
+
+    private suspend fun RoomInboxDataSource.ids() =
+        fetchPage(COMPANY, InboxRecordQuery(10, null)).messages.map { it.id }
+
+    @Test
+    fun aMessageExpiringExactlyNowIsRemovedAndOneExpiringLaterIsKept() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("at-now", sentAt = 500L).copy(expiresAt = 10_000L), LIMIT)
+        source.insert(message("later", sentAt = 400L).copy(expiresAt = 10_001L), LIMIT)
+
+        assertEquals(listOf("later"), source.ids())
+        assertNull(source.fetchMessage(COMPANY, "at-now"))
+    }
+
+    @Test
+    fun aMessageWithNoExpiryIsNeverRemoved() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("forever", sentAt = 500L), LIMIT)
+
+        clockMillis = Long.MAX_VALUE - 1
+
+        assertEquals(listOf("forever"), source.ids())
+        assertEquals(1, source.countUnread(COMPANY))
+    }
+
+    @Test
+    fun aMessageThatExpiresBetweenPurgesNeverAppearsInAPageOrACount() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("soon", sentAt = 500L).copy(expiresAt = 10_500L), LIMIT)
+        source.insert(message("kept", sentAt = 400L), LIMIT)
+        assertEquals(listOf("soon", "kept"), source.ids())
+
+        // The query predicate alone leaves it out, without a purge having run
+        val rows = dao.pageNewestFirst(
+            COMPANY, null, null, null, null, true, emptyList(), true, listOf("push"), 10_500L, 10
+        )
+        assertEquals(listOf("kept"), rows.map { it.id })
+        assertEquals(
+            1,
+            dao.countUnread(COMPANY, true, emptyList(), true, listOf("push"), 10_500L)
+        )
+    }
+
+    @Test
+    fun aPushStoredAlreadyExpiredIsCapturedAndThenPurged() = runBlocking {
+        val source = openClockedSource()
+
+        assertEquals(
+            InboxInsertResult.INSERTED,
+            source.insert(message("late", sentAt = 500L).copy(expiresAt = 9_000L), LIMIT)
+        )
+        assertEquals(1, dao.idsByCompanyId(COMPANY).size)
+
+        assertTrue(source.ids().isEmpty())
+        assertTrue(dao.idsByCompanyId(COMPANY).isEmpty())
+    }
+
+    @Test
+    fun expiredMessagesAreRemovedWhenTheStoreOpens() = runBlocking {
+        val first = openClockedSource()
+        first.insert(message("old", sentAt = 500L).copy(expiresAt = 20_000L), LIMIT)
+        first.insert(
+            message("coupon", sentAt = 400L).copy(type = "coupon", expiresAt = 20_000L),
+            LIMIT
+        )
+        first.insert(message("keep", sentAt = 300L), LIMIT)
+        first.close()
+
+        clockMillis = 20_000L
+        val second = openClockedSource()
+
+        // Any first use opens the store, here a read by ID that does not purge by itself
+        assertEquals("keep", second.fetchMessage(COMPANY, "keep")?.id)
+        assertNull(second.fetchMessage(COMPANY, "old"))
+        assertNull(second.fetchMessage(COMPANY, "coupon"))
+    }
+
+    @Test
+    fun removingExpiredMessagesEmitsOneChangeAndNothingWhenThereAreNone() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("a", sentAt = 500L).copy(expiresAt = 10_500L), LIMIT)
+        source.insert(message("b", sentAt = 400L).copy(expiresAt = 10_500L), LIMIT)
+        source.insert(message("c", sentAt = 300L), LIMIT)
+        clockMillis = 10_500L
+
+        assertEquals(1, source.emissionsDuring { source.ids() })
+        assertEquals(0, source.emissionsDuring { source.ids() })
+    }
+
+    @Test
+    fun anExpiredMessageIsNotCountedOrChangedByABulkChange() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("expired", sentAt = 500L).copy(expiresAt = 10_500L), LIMIT)
+        source.insert(message("live", sentAt = 400L), LIMIT)
+        clockMillis = 10_500L
+
+        assertEquals(
+            1,
+            source.bulk(InboxStateChange.MARK_READ, InboxReadFilter.ALL, InboxArchiveFilter.ALL)
+        )
+    }
+
+    @Test
+    fun anExpiredMessageOfAnotherCompanyIsPurgedToo() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("theirs", companyId = "B").copy(expiresAt = 10_500L), LIMIT)
+        clockMillis = 10_500L
+
+        source.ids()
+
+        assertTrue(dao.idsByCompanyId("B").isEmpty())
+    }
+
     private companion object {
         const val COMPANY = "company"
         const val LIMIT = 100
         const val CONCURRENT_INSERTS = 20
-        const val EXPIRES_AT = 90_000L
+        const val EXPIRES_AT = 4_102_444_800_000L // 2100-01-01, so the purge never removes it
         const val UPDATED_AT = 5_000L
         const val SENT_AT = 4_000L
     }

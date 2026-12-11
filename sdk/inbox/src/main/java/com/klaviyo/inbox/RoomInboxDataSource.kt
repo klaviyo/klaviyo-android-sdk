@@ -14,19 +14,26 @@ import kotlinx.coroutines.withContext
  *
  * Reads never create the database: until a push has been captured they behave as an empty store.
  *
+ * Expired messages are deleted when the database is first opened and before a page, an unread count
+ * or a bulk state change, and the page and count queries also leave out a message that expires
+ * between those deletes. A message expires when its `expiresAt` is at or before the current time.
+ *
  * @param contextProvider Supplies the context used to locate the database file. Called on first
  *  use, so a context that doesn't exist yet doesn't fail construction.
  * @param databaseName The database file name inside the app's private database directory
+ * @param now The current time in epoch milliseconds, which decides what has expired
  */
 internal class RoomInboxDataSource(
     contextProvider: () -> Context,
-    private val databaseName: String = InboxDatabase.FILE_NAME
+    private val databaseName: String = InboxDatabase.FILE_NAME,
+    private val now: () -> Long = { Registry.clock.currentTimeMillis() }
 ) : LocalInboxDataSource {
 
     constructor(
         context: Context,
-        databaseName: String = InboxDatabase.FILE_NAME
-    ) : this({ context }, databaseName)
+        databaseName: String = InboxDatabase.FILE_NAME,
+        now: () -> Long = { Registry.clock.currentTimeMillis() }
+    ) : this({ context }, databaseName, now)
 
     private val changeSignal = MutableSharedFlow<Unit>(
         extraBufferCapacity = 1,
@@ -73,7 +80,16 @@ internal class RoomInboxDataSource(
     private suspend fun dao(): InboxMessageDao = if (databaseDelegate.isInitialized()) {
         databaseDelegate.value.messageDao()
     } else {
-        withContext(Registry.dispatcher) { databaseDelegate.value.messageDao() }
+        withContext(Registry.dispatcher) { databaseDelegate.value.messageDao() }.also {
+            purgeExpired(it)
+        }
+    }
+
+    /**
+     * Deletes the messages that have expired, and emits [changes] when it removed any
+     */
+    private suspend fun purgeExpired(dao: InboxMessageDao) {
+        if (dao.deleteExpired(now()) > 0) changeSignal.tryEmit(Unit)
     }
 
     /**
@@ -94,8 +110,10 @@ internal class RoomInboxDataSource(
     override suspend fun fetchPage(companyId: String, query: InboxRecordQuery): InboxRecordPage {
         if (!storeExists()) return InboxRecordPage(emptyList(), hasMore = false)
 
+        val dao = dao().also { purgeExpired(it) }
+
         // One extra row tells whether another page follows
-        val rows = dao().pageNewestFirst(
+        val rows = dao.pageNewestFirst(
             companyId,
             query.after?.sentAt,
             query.after?.id,
@@ -105,6 +123,7 @@ internal class RoomInboxDataSource(
             query.types.named,
             query.types.includeUnknown,
             query.types.known,
+            now(),
             limit = query.pageSize + 1
         )
         return InboxRecordPage(rows.take(query.pageSize), hasMore = rows.size > query.pageSize)
@@ -115,12 +134,14 @@ internal class RoomInboxDataSource(
 
     override suspend fun countUnread(companyId: String, types: InboxTypeScope): Int =
         if (storeExists()) {
-            dao().countUnread(
+            val dao = dao().also { purgeExpired(it) }
+            dao.countUnread(
                 companyId,
                 types.matchesAll,
                 types.named,
                 types.includeUnknown,
-                types.known
+                types.known,
+                now()
             )
         } else {
             0
@@ -149,7 +170,8 @@ internal class RoomInboxDataSource(
         updatedAt: Long
     ): Int {
         if (!storeExists()) return 0
-        return dao().updateStateWhere(companyId, change, isRead, isArchived, types, updatedAt)
+        val dao = dao().also { purgeExpired(it) }
+        return dao.updateStateWhere(companyId, change, isRead, isArchived, types, updatedAt)
             .also { if (it > 0) changeSignal.tryEmit(Unit) }
     }
 
