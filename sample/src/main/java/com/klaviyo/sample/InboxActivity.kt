@@ -508,12 +508,7 @@ private fun MessageSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            (message.content as? InboxContent.Push)?.content?.actions.orEmpty().forEach { action ->
-                Button(
-                    onClick = { onTapAction(action) },
-                    modifier = Modifier.semantics { testTag = InboxTestTags.action(action.id) }
-                ) { Text(action.label) }
-            }
+            ContentDetails(message.content, onTapAction)
             val destination = message.defaultDestination
             Text(
                 text = "Tapping this message leads to ${destination.type} → ${destination.url ?: "the app"}. " +
@@ -528,6 +523,28 @@ private fun MessageSheet(
                 Text(if (message.state.isArchived) "Unarchive" else "Archive")
             }
         }
+    }
+}
+
+/**
+ * What only some kinds of message have. A push brings buttons, and a kind this SDK version does not
+ * recognise is shown as such, so a new kind gets its own branch here rather than a lookup of one
+ * field.
+ */
+@Composable
+private fun ContentDetails(content: InboxContent, onTapAction: (InboxAction) -> Unit) {
+    when (content) {
+        is InboxContent.Push -> content.content.actions.forEach { action ->
+            Button(
+                onClick = { onTapAction(action) },
+                modifier = Modifier.semantics { testTag = InboxTestTags.action(action.id) }
+            ) { Text(action.label) }
+        }
+        is InboxContent.Unknown -> Text(
+            text = "This message is a \"${content.rawType}\", which this version of the SDK does not recognise.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
