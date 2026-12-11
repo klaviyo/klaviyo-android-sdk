@@ -172,6 +172,71 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
     }
 
     @Test
+    fun `clearing types is scoped to them and leaves a profile reset unscoped`() = runBlocking {
+        coEvery { dataSource.clearByCompanyIdAndTypes(any(), any()) } returns 2
+        coEvery { dataSource.clearByCompanyId(any()) } returns 5
+
+        assertEquals(2, repository.clearCurrentCompany(setOf(InboxMessageType.UNKNOWN)))
+        coVerify {
+            dataSource.clearByCompanyIdAndTypes(
+                API_KEY,
+                match { it.includeUnknown && it.named.isEmpty() }
+            )
+        }
+        coVerify(exactly = 0) { dataSource.clearByCompanyId(any()) }
+
+        repository.clearByCompanyId(API_KEY)
+        coVerify { dataSource.clearByCompanyId(API_KEY) }
+        coVerify(exactly = 1) { dataSource.clearByCompanyIdAndTypes(any(), any()) }
+    }
+
+    @Test
+    fun `clearing every type by name uses the unscoped delete`() = runBlocking {
+        coEvery { dataSource.clearByCompanyId(any()) } returns 3
+
+        assertEquals(3, repository.clearCurrentCompany(InboxMessageType.values().toSet()))
+        coVerify(exactly = 0) { dataSource.clearByCompanyIdAndTypes(any(), any()) }
+    }
+
+    @Test
+    fun `unread count passes the types as a scope`() = runBlocking {
+        coEvery { dataSource.countUnread(any(), any()) } returns 1
+
+        assertEquals(1, repository.fetchUnreadCount(setOf(InboxMessageType.PUSH)))
+        coVerify {
+            dataSource.countUnread(
+                API_KEY,
+                match { it.named == listOf(InboxMessageEntity.TYPE_PUSH) && !it.includeUnknown }
+            )
+        }
+    }
+
+    @Test
+    fun `a bulk change passes the filter's types as a scope`() = runBlocking {
+        coEvery { dataSource.updateStateWhere(any(), any(), any(), any(), any(), any()) } returns 1
+
+        repository.updateMessageState(
+            InboxStateChange.MARK_READ,
+            InboxFilter.where(
+                InboxReadFilter.ALL,
+                InboxArchiveFilter.ALL,
+                setOf(InboxMessageType.UNKNOWN)
+            )
+        )
+
+        coVerify {
+            dataSource.updateStateWhere(
+                API_KEY,
+                InboxStateChange.MARK_READ,
+                null,
+                null,
+                match { it.includeUnknown && it.named.isEmpty() },
+                TIME
+            )
+        }
+    }
+
+    @Test
     fun `a stored message is fetched by ID for the current company`() = runBlocking {
         coEvery { dataSource.fetchMessage(API_KEY, "tm-1") } returns message
 
@@ -253,7 +318,7 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
     @Test
     fun `a bulk change reports the count the store changed and stamps the current time`() =
         runBlocking {
-            coEvery { dataSource.updateStateWhere(any(), any(), any(), any(), any()) } returns 3
+            coEvery { dataSource.updateStateWhere(any(), any(), any(), any(), any(), any()) } returns 3
 
             val changed = repository.updateMessageState(
                 InboxStateChange.MARK_READ,
@@ -267,6 +332,7 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
                     InboxStateChange.MARK_READ,
                     isRead = false,
                     isArchived = false,
+                    types = InboxTypeScope.ALL,
                     updatedAt = TIME
                 )
             }
@@ -274,7 +340,7 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
 
     @Test
     fun `every read and archive filter maps to the matching store states`() = runBlocking {
-        coEvery { dataSource.updateStateWhere(any(), any(), any(), any(), any()) } returns 0
+        coEvery { dataSource.updateStateWhere(any(), any(), any(), any(), any(), any()) } returns 0
         val readStates = mapOf(
             InboxReadFilter.ALL to null,
             InboxReadFilter.UNREAD to false,
@@ -298,26 +364,34 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
                         InboxStateChange.ARCHIVE,
                         isRead,
                         isArchived,
+                        InboxTypeScope.ALL,
                         TIME
                     )
                 }
             }
         }
         coVerify(exactly = 9) {
-            dataSource.updateStateWhere(any(), any(), any(), any(), any())
+            dataSource.updateStateWhere(any(), any(), any(), any(), any(), any())
         }
     }
 
     @Test
     fun `all messages matches both states`() = runBlocking {
-        coEvery { dataSource.updateStateWhere(any(), any(), any(), any(), any()) } returns 2
+        coEvery { dataSource.updateStateWhere(any(), any(), any(), any(), any(), any()) } returns 2
 
         assertEquals(
             2,
             repository.updateMessageState(InboxStateChange.UNARCHIVE, InboxFilter.ALL_MESSAGES)
         )
         coVerify {
-            dataSource.updateStateWhere(API_KEY, InboxStateChange.UNARCHIVE, null, null, TIME)
+            dataSource.updateStateWhere(
+                API_KEY,
+                InboxStateChange.UNARCHIVE,
+                null,
+                null,
+                InboxTypeScope.ALL,
+                TIME
+            )
         }
     }
 
@@ -331,7 +405,7 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
                 repository.updateMessageState(InboxStateChange.MARK_READ, InboxFilter.ALL_MESSAGES)
             )
             coVerify(exactly = 0) {
-                dataSource.updateStateWhere(any(), any(), any(), any(), any())
+                dataSource.updateStateWhere(any(), any(), any(), any(), any(), any())
             }
         }
 
@@ -339,7 +413,7 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
     fun `a failed bulk change is logged and reported as a storage failure`() {
         val cause = IllegalStateException("disk full")
         coEvery {
-            dataSource.updateStateWhere(any(), any(), any(), any(), any())
+            dataSource.updateStateWhere(any(), any(), any(), any(), any(), any())
         } throws cause
 
         val error = assertThrows(InboxException::class.java) {
@@ -356,7 +430,7 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
     @Test
     fun `cancellation during a bulk change is not reported as a storage failure`() {
         coEvery {
-            dataSource.updateStateWhere(any(), any(), any(), any(), any())
+            dataSource.updateStateWhere(any(), any(), any(), any(), any(), any())
         } throws CancellationException("cancelled")
 
         assertThrows(CancellationException::class.java) {
@@ -581,10 +655,10 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
 
     @Test
     fun `unread count is read for the current company`() = runBlocking {
-        coEvery { dataSource.countUnread(any()) } returns 3
+        coEvery { dataSource.countUnread(any(), any()) } returns 3
 
         assertEquals(3, repository.fetchUnreadCount())
-        coVerify { dataSource.countUnread(API_KEY) }
+        coVerify { dataSource.countUnread(API_KEY, InboxTypeScope.ALL) }
     }
 
     @Test
@@ -592,13 +666,13 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
         every { mockConfig.apiKey } throws MissingAPIKey()
 
         assertEquals(0, repository.fetchUnreadCount())
-        coVerify(exactly = 0) { dataSource.countUnread(any()) }
+        coVerify(exactly = 0) { dataSource.countUnread(any(), any()) }
         verify(exactly = 0) { spyLog.error(any(), any<Throwable>()) }
     }
 
     @Test
     fun `a store failure on read surfaces as a storage failure`() {
-        coEvery { dataSource.countUnread(any()) } throws IllegalStateException("corrupt")
+        coEvery { dataSource.countUnread(any(), any()) } throws IllegalStateException("corrupt")
 
         val error = assertThrows(InboxException::class.java) {
             runBlocking { repository.fetchUnreadCount() }
@@ -611,7 +685,7 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
 
     @Test
     fun `cancellation is not reported as a storage failure`() {
-        coEvery { dataSource.countUnread(any()) } throws CancellationException("cancelled")
+        coEvery { dataSource.countUnread(any(), any()) } throws CancellationException("cancelled")
 
         assertThrows(CancellationException::class.java) {
             runBlocking { repository.fetchUnreadCount() }
@@ -673,7 +747,7 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
         }
 
         assertTrue(error is InboxException.StorageFailure)
-        coVerify(exactly = 0) { dataSource.countUnread(any()) }
+        coVerify(exactly = 0) { dataSource.countUnread(any(), any()) }
     }
 
     @Test
@@ -699,7 +773,16 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
                 repository.updateMessageState(InboxStateChange.MARK_READ, InboxFilter.ALL_MESSAGES)
             }
         }
-        coVerify(exactly = 0) { dataSource.updateStateWhere(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) {
+            dataSource.updateStateWhere(
+                any(),
+                any(),
+                any(),
+                any(),
+                any(),
+                any()
+            )
+        }
     }
 
     @Test

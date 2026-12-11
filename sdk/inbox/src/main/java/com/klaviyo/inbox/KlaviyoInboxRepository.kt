@@ -44,10 +44,17 @@ internal class KlaviyoInboxRepository(
         }
     }
 
-    override suspend fun clearCurrentCompany(): Int {
+    override suspend fun clearCurrentCompany(types: Set<InboxMessageType>?): Int {
         val companyId = currentCompanyId() ?: return 0
+        val scope = InboxTypeScope.of(types)
         return storeCall("clear the current company's messages") {
-            resetGate().withCurrentInbox { dataSource.clearByCompanyId(companyId) }
+            resetGate().withCurrentInbox {
+                if (scope.matchesAll) {
+                    dataSource.clearByCompanyId(companyId)
+                } else {
+                    dataSource.clearByCompanyIdAndTypes(companyId, scope)
+                }
+            }
         }
     }
 
@@ -80,7 +87,8 @@ internal class KlaviyoInboxRepository(
                         query.pageSize,
                         after,
                         isRead = query.readFilter.toState(),
-                        isArchived = query.archiveFilter.toState()
+                        isArchived = query.archiveFilter.toState(),
+                        types = InboxTypeScope.of(query.types)
                     )
                 )
             }
@@ -94,10 +102,11 @@ internal class KlaviyoInboxRepository(
         )
     }
 
-    override suspend fun fetchUnreadCount(): Int {
+    override suspend fun fetchUnreadCount(types: Set<InboxMessageType>?): Int {
         val companyId = currentCompanyId() ?: return 0
+        val scope = InboxTypeScope.of(types)
         return storeCall("count unread messages") {
-            resetGate().withCurrentInbox { dataSource.countUnread(companyId) }
+            resetGate().withCurrentInbox { dataSource.countUnread(companyId, scope) }
         }
     }
 
@@ -134,6 +143,7 @@ internal class KlaviyoInboxRepository(
                     change,
                     isRead = filter.readFilter.toState(),
                     isArchived = filter.archiveFilter.toState(),
+                    types = InboxTypeScope.of(filter.types),
                     updatedAt = Registry.clock.currentTimeMillis()
                 )
             }

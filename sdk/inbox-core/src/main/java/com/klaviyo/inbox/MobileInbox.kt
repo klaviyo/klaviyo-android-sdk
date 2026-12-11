@@ -29,15 +29,19 @@ interface MobileInbox {
      * unless it asks for them. The page is empty when nothing has been captured yet.
      *
      * @throws InboxException.InvalidCursor when the query's cursor is malformed, did not come from
-     *  this inbox, or was returned for a query with different filters
+     *  this inbox, or was returned for a query with different filters or types
      */
     suspend fun fetchPage(query: InboxQuery = InboxQuery()): InboxPage
 
     /**
-     * Count the current company's messages that are unread and not archived. Zero when nothing
-     * has been captured yet.
+     * Count the current company's messages that are unread, not archived and of one of [types].
+     * Zero when nothing has been captured yet.
+     *
+     * @param types Which message types are counted. Null counts every type, including
+     *  [InboxMessageType.UNKNOWN], so an app that displays only some types passes them, for
+     *  example `setOf(InboxMessageType.PUSH)`. An empty set counts nothing.
      */
-    suspend fun fetchUnreadCount(): Int
+    suspend fun fetchUnreadCount(types: Set<InboxMessageType>? = null): Int
 
     /**
      * Apply [change] to a message on this device. Applying a change a message already reflects
@@ -106,6 +110,9 @@ interface MobileInbox {
      * ask for archived messages with `InboxFilter.where(InboxReadFilter.ALL, InboxArchiveFilter.ARCHIVED)`
      * or [InboxFilter.ALL_MESSAGES].
      *
+     * The filter's [InboxFilter.types] limits the call to those types. An app that displays only
+     * some types passes them, since the default includes [InboxMessageType.UNKNOWN].
+     *
      * @return How many messages the call changed. Messages already in the requested state are not
      *  counted. 0 before the SDK is initialized.
      */
@@ -124,14 +131,18 @@ interface MobileInbox {
     suspend fun updateMessageState(change: InboxStateChange, messageIds: List<String>): Int
 
     /**
-     * Remove every message the current company has captured on this device, read and archived
-     * alike, and leave every other company's messages in place.
+     * Remove every message of one of [types] the current company has captured on this device, read
+     * and archived alike, and leave every other company's messages and every other type in place.
+     * A profile change clears every type regardless.
      *
+     * @param types Which message types are removed. Null removes every type, including
+     *  [InboxMessageType.UNKNOWN], so an app that displays only some types passes them, for
+     *  example `setOf(InboxMessageType.PUSH)`. An empty set removes nothing.
      * @return How many messages were removed. Zero before the SDK is initialized, or when the
      *  current company has none.
      * @throws InboxException.StorageFailure when the on-device store fails
      */
-    suspend fun clearAll(): Int
+    suspend fun clearAll(types: Set<InboxMessageType>? = null): Int
 }
 
 /**

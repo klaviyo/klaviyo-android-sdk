@@ -36,7 +36,11 @@ enum class InboxArchiveFilter {
  * received the push when the send time is unknown.
  *
  * The filters narrow the messages the pages are made of. By default a page holds every message that
- * is not archived, read or unread.
+ * is not archived, read or unread, of every type.
+ *
+ * An app that displays only some message types should pass [types], for example
+ * `setOf(InboxMessageType.PUSH)`. The default includes [InboxMessageType.UNKNOWN], which holds
+ * messages of a type this version of the SDK has no case for.
  *
  * @param pageSize Messages per page, clamped to [MIN_PAGE_SIZE]..[MAX_PAGE_SIZE]
  * @property cursor [InboxPage.nextCursor] from the previous page, or null for the first page. A
@@ -45,25 +49,32 @@ enum class InboxArchiveFilter {
  * @property readFilter Whether read messages, unread messages or both are returned
  * @property archiveFilter Whether archived messages, messages that are not archived or both are
  *  returned
+ * @property types Which message types are returned, or null for every type, including
+ *  [InboxMessageType.UNKNOWN]. An empty set returns nothing. A cursor only continues the query it
+ *  came from, so it also needs the same types.
  */
 class InboxQuery @JvmOverloads constructor(
     pageSize: Int = DEFAULT_PAGE_SIZE,
     val cursor: InboxCursor? = null,
     val readFilter: InboxReadFilter = InboxReadFilter.ALL,
-    val archiveFilter: InboxArchiveFilter = InboxArchiveFilter.ACTIVE
+    val archiveFilter: InboxArchiveFilter = InboxArchiveFilter.ACTIVE,
+    types: Set<InboxMessageType>? = null
 ) {
     val pageSize: Int = pageSize.coerceIn(MIN_PAGE_SIZE, MAX_PAGE_SIZE)
+
+    val types: Set<InboxMessageType>? = types?.toSet()
 
     override fun equals(other: Any?): Boolean = other is InboxQuery &&
         pageSize == other.pageSize &&
         cursor == other.cursor &&
         readFilter == other.readFilter &&
-        archiveFilter == other.archiveFilter
+        archiveFilter == other.archiveFilter &&
+        types == other.types
 
-    override fun hashCode(): Int = Objects.hash(pageSize, cursor, readFilter, archiveFilter)
+    override fun hashCode(): Int = Objects.hash(pageSize, cursor, readFilter, archiveFilter, types)
 
     override fun toString(): String = "InboxQuery(pageSize=$pageSize, cursor=$cursor, " +
-        "readFilter=$readFilter, archiveFilter=$archiveFilter)"
+        "readFilter=$readFilter, archiveFilter=$archiveFilter, types=$types)"
 
     companion object {
         const val DEFAULT_PAGE_SIZE = 20
@@ -73,8 +84,9 @@ class InboxQuery @JvmOverloads constructor(
 }
 
 /**
- * Which messages a bulk state change applies to, by read state and archived state. Build one with
- * [where], or use [ALL_MESSAGES] for every message, read or unread, archived or not.
+ * Which messages a bulk state change applies to, by read state, archived state and type. Build one
+ * with [where], or use [ALL_MESSAGES] for every message, read or unread, archived or not, of every
+ * type.
  *
  * Unlike [InboxQuery], which leaves archived messages out unless it asks for them, a filter has no
  * default: the host always says which messages it means.
@@ -82,33 +94,50 @@ class InboxQuery @JvmOverloads constructor(
  * @property readFilter Whether read messages, unread messages or both are matched
  * @property archiveFilter Whether archived messages, messages that are not archived or both are
  *  matched
+ * @property types Which message types are matched, or null for every type, including
+ *  [InboxMessageType.UNKNOWN]. An empty set matches nothing.
  */
 class InboxFilter private constructor(
     val readFilter: InboxReadFilter,
-    val archiveFilter: InboxArchiveFilter
+    val archiveFilter: InboxArchiveFilter,
+    types: Set<InboxMessageType>?
 ) {
+    val types: Set<InboxMessageType>? = types?.toSet()
+
     override fun equals(other: Any?): Boolean = other is InboxFilter &&
         readFilter == other.readFilter &&
-        archiveFilter == other.archiveFilter
+        archiveFilter == other.archiveFilter &&
+        types == other.types
 
-    override fun hashCode(): Int = Objects.hash(readFilter, archiveFilter)
+    override fun hashCode(): Int = Objects.hash(readFilter, archiveFilter, types)
 
     override fun toString(): String =
-        "InboxFilter(readFilter=$readFilter, archiveFilter=$archiveFilter)"
+        "InboxFilter(readFilter=$readFilter, archiveFilter=$archiveFilter, types=$types)"
 
     companion object {
         /**
          * Every message: read and unread, archived and not archived
          */
         @JvmField
-        val ALL_MESSAGES = InboxFilter(InboxReadFilter.ALL, InboxArchiveFilter.ALL)
+        val ALL_MESSAGES = InboxFilter(InboxReadFilter.ALL, InboxArchiveFilter.ALL, null)
 
         /**
-         * The messages that match both [read] and [archive]
+         * The messages that match both [read] and [archive], of every type
          */
         @JvmStatic
         fun where(read: InboxReadFilter, archive: InboxArchiveFilter): InboxFilter =
-            InboxFilter(read, archive)
+            InboxFilter(read, archive, null)
+
+        /**
+         * The messages that match [read], [archive] and one of [types]. A null [types] matches
+         * every type, including [InboxMessageType.UNKNOWN], and an empty set matches nothing.
+         */
+        @JvmStatic
+        fun where(
+            read: InboxReadFilter,
+            archive: InboxArchiveFilter,
+            types: Set<InboxMessageType>?
+        ): InboxFilter = InboxFilter(read, archive, types)
     }
 }
 

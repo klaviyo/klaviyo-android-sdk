@@ -33,11 +33,12 @@ internal interface InboxRepository {
     suspend fun fetchMessage(messageId: String): InboxMessage?
 
     /**
-     * The current company's unread, unarchived message count. Zero before the SDK is initialized.
+     * The current company's unread, unarchived message count of [types], or of every type when
+     * null. Zero before the SDK is initialized.
      *
      * @throws InboxException when the store fails
      */
-    suspend fun fetchUnreadCount(): Int
+    suspend fun fetchUnreadCount(types: Set<InboxMessageType>? = null): Int
 
     /**
      * Apply [change] to the current company's message. False before the SDK is initialized, or
@@ -48,7 +49,8 @@ internal interface InboxRepository {
     suspend fun updateMessageState(messageId: String, change: InboxStateChange): Boolean
 
     /**
-     * Apply [change] to every one of the current company's messages that matches [filter]. Zero
+     * Apply [change] to every one of the current company's messages that matches [filter], types
+     * included. Zero
      * before the SDK is initialized.
      *
      * @return How many messages changed
@@ -66,16 +68,16 @@ internal interface InboxRepository {
     suspend fun updateMessageState(change: InboxStateChange, messageIds: List<String>): Int
 
     /**
-     * Remove every message the current company captured on this device, read and archived alike.
-     * Zero before the SDK is initialized.
+     * Remove the current company's messages of [types], or of every type when null, read and
+     * archived alike. Zero before the SDK is initialized.
      *
      * @return How many messages were removed
      * @throws InboxException.StorageFailure when the store fails
      */
-    suspend fun clearCurrentCompany(): Int
+    suspend fun clearCurrentCompany(types: Set<InboxMessageType>? = null): Int
 
     /**
-     * Remove every stored message captured under [companyId]. Best-effort: a store failure is
+     * Remove every stored message captured under [companyId], whatever its type. Best-effort: a store failure is
      * logged and does not throw, and no count is reported.
      */
     suspend fun clearByCompanyId(companyId: String)
