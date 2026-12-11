@@ -35,7 +35,7 @@ internal object InboxCursorCodec {
             .put(VERSION_KEY, VERSION)
             .put(KIND_KEY, LOCAL_KIND)
             .put(SENT_AT_KEY, last.sentAt)
-            .put(ID_KEY, last.transmissionId)
+            .put(ID_KEY, last.id)
             .put(COMPANY_KEY, last.companyId)
             .put(READ_FILTER_KEY, query.readFilter.name)
             .put(ARCHIVE_FILTER_KEY, query.archiveFilter.name)

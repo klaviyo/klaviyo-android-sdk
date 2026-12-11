@@ -11,7 +11,6 @@ import com.klaviyo.pushFcm.KlaviyoRemoteMessage.body
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.imageUrl
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.isKlaviyoNotification
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.keyValuePairs
-import com.klaviyo.pushFcm.KlaviyoRemoteMessage.notificationTag
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.tapDestination
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.title
 import org.json.JSONException
@@ -58,21 +57,31 @@ internal object InboxPushNormalizer {
             return null
         }
 
+        val media = imageUrl?.toString()?.let {
+            InboxRecordMedia(it, data[IMAGE_TYPE_KEY]?.takeIf { type -> type.isNotBlank() })
+        }
+        val content = InboxPushContentRecord(
+            title = title,
+            body = body,
+            media = media,
+            actions = actionButtons.orEmpty().map { it.toRecordAction() },
+            customData = keyValuePairs.orEmpty(),
+            badge = data[BADGE_KEY]?.trim()?.toIntOrNull(),
+            receivedAt = receivedAt
+        )
+
         return InboxMessageEntity(
-            transmissionId = transmissionId,
+            id = transmissionId,
             companyId = companyId,
+            type = InboxMessageEntity.TYPE_PUSH,
+            delivery = InboxMessageEntity.DELIVERY_CAPTURED,
             title = title,
             body = body,
             defaultDestination = tapDestination.toRecordDestination(),
-            mediaUrl = imageUrl?.toString(),
-            mediaType = data[IMAGE_TYPE_KEY]?.takeIf { it.isNotBlank() },
-            customData = keyValuePairs.orEmpty(),
-            actions = actionButtons.orEmpty().map { it.toRecordAction() },
+            thumbnailUrl = media?.url,
             sentAt = sentAt,
-            collapseId = notificationTag,
-            badge = data[BADGE_KEY]?.trim()?.toIntOrNull(),
-            receivedAt = receivedAt,
-            attributionJson = tracking.toString()
+            attributionJson = tracking.toString(),
+            contentJson = InboxContentCodec.encode(content)
         )
     }
 

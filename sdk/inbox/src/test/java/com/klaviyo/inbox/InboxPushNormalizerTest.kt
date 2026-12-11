@@ -48,8 +48,8 @@ internal class InboxPushNormalizerTest : BaseTest() {
 
     @Test
     fun `canonical payload maps every field`() {
-        val expected = InboxMessageEntity(
-            transmissionId = TRANSMISSION_ID,
+        val expected = inboxMessageEntity(
+            id = TRANSMISSION_ID,
             companyId = COMPANY_ID,
             title = "Sale today",
             body = "Everything is 20% off",
@@ -78,7 +78,6 @@ internal class InboxPushNormalizerTest : BaseTest() {
                 )
             ),
             sentAt = SENT_AT_MILLIS,
-            collapseId = "sale-tag",
             badge = 3,
             receivedAt = receivedAt,
             attributionJson = null
@@ -155,7 +154,7 @@ internal class InboxPushNormalizerTest : BaseTest() {
 
         val record = normalize(canonicalWith("action_buttons" to buttons))
 
-        assertEquals(listOf("c", "d", "e"), record?.actions?.map { it.id })
+        assertEquals(listOf("c", "d", "e"), record?.pushContent()?.actions?.map { it.id })
     }
 
     @Test
@@ -175,18 +174,17 @@ internal class InboxPushNormalizerTest : BaseTest() {
             InboxRecordDestination(Constants.ACTION_TYPE_OPEN_APP, null),
             record?.defaultDestination
         )
-        assertNull(record?.mediaUrl)
-        assertNull(record?.mediaType)
-        assertEquals(emptyMap<String, String>(), record?.customData)
-        assertEquals(emptyList<InboxRecordAction>(), record?.actions)
-        assertNull(record?.collapseId)
+        assertNull(record?.pushContent()?.media?.url)
+        assertNull(record?.pushContent()?.media?.type)
+        assertEquals(emptyMap<String, String>(), record?.pushContent()?.customData)
+        assertEquals(emptyList<InboxRecordAction>(), record?.pushContent()?.actions)
     }
 
     @Test
     fun `malformed key_value_pairs map to empty custom data`() {
         assertEquals(
             emptyMap<String, String>(),
-            normalize(canonicalWith("key_value_pairs" to "{not json"))?.customData
+            normalize(canonicalWith("key_value_pairs" to "{not json"))?.pushContent()?.customData
         )
     }
 
@@ -228,7 +226,7 @@ internal class InboxPushNormalizerTest : BaseTest() {
 
     @Test
     fun `badge is empty when absent or not a number`() {
-        assertNull(normalize(canonicalWith("notification_count" to null))?.badge)
-        assertNull(normalize(canonicalWith("notification_count" to "lots"))?.badge)
+        assertNull(normalize(canonicalWith("notification_count" to null))?.pushContent()?.badge)
+        assertNull(normalize(canonicalWith("notification_count" to "lots"))?.pushContent()?.badge)
     }
 }

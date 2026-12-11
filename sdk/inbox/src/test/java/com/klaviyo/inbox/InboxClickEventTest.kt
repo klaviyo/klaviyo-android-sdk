@@ -17,7 +17,7 @@ internal class InboxClickEventTest : BaseTest() {
     """.trimIndent()
 
     private val message = inboxMessageEntity(
-        transmissionId = "tm-7",
+        id = "tm-7",
         attributionJson = attribution,
         defaultDestination = InboxRecordDestination("deep_link", "myapp://sale"),
         actions = listOf(
@@ -74,7 +74,7 @@ internal class InboxClickEventTest : BaseTest() {
     @Test
     fun `an unknown destination type is reported as received`() {
         val unknown = inboxMessageEntity(
-            transmissionId = "tm-8",
+            id = "tm-8",
             actions = listOf(
                 InboxRecordAction("x", "X", InboxRecordDestination("future_type", "x://y"))
             )
@@ -104,7 +104,7 @@ internal class InboxClickEventTest : BaseTest() {
     @Test
     fun `a missing attribution field is left off the event`() {
         val partial = inboxMessageEntity(
-            transmissionId = "tm-7",
+            id = "tm-7",
             attributionJson = """{"tm":"tm-7","Message Type":"flow"}"""
         ).toInboxMessage()
 
@@ -117,7 +117,7 @@ internal class InboxClickEventTest : BaseTest() {
 
     @Test
     fun `a message with no attribution still produces a click`() {
-        val bare = inboxMessageEntity(transmissionId = "tm-7", attributionJson = null).toInboxMessage()
+        val bare = inboxMessageEntity(id = "tm-7", attributionJson = null).toInboxMessage()
 
         val event = buildInboxClickEvent(bare)!!
 
@@ -127,7 +127,7 @@ internal class InboxClickEventTest : BaseTest() {
 
     @Test
     fun `unreadable attribution is ignored with a warning`() {
-        val broken = inboxMessageEntity(transmissionId = "tm-7", attributionJson = "{not json").toInboxMessage()
+        val broken = inboxMessageEntity(id = "tm-7", attributionJson = "{not json").toInboxMessage()
 
         val event = buildInboxClickEvent(broken)!!
 
@@ -168,7 +168,7 @@ internal class InboxClickEventTest : BaseTest() {
 
     @Test
     fun `a reserved custom key is dropped even when the SDK has no value for it`() {
-        val bare = inboxMessageEntity(transmissionId = "tm-7", attributionJson = null).toInboxMessage()
+        val bare = inboxMessageEntity(id = "tm-7", attributionJson = null).toInboxMessage()
 
         val event = buildInboxClickEvent(bare, null, mapOf("\$message" to "forged"))!!
 
@@ -186,7 +186,7 @@ internal class InboxClickEventTest : BaseTest() {
 
     @Test
     fun `a message ID outside the limit is dropped`() {
-        val tooLong = inboxMessageEntity(transmissionId = "x".repeat(65)).toInboxMessage()
+        val tooLong = inboxMessageEntity(id = "x".repeat(65)).toInboxMessage()
 
         assertNull(buildInboxClickEvent(tooLong, null))
         verify { spyLog.warning(any(), null) }

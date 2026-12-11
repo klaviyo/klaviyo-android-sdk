@@ -92,7 +92,7 @@ class InboxPreInitCaptureInstrumentedTest {
             databaseName
         ).build()
         try {
-            database.messageDao().transmissionIdsByCompanyId(company)
+            database.messageDao().idsByCompanyId(company)
         } finally {
             database.close()
         }
