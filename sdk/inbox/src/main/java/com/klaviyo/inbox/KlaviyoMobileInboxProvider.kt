@@ -43,7 +43,8 @@ internal class KlaviyoMobileInboxProvider : MobileInboxProvider {
         ): Boolean {
             val message = repository.fetchMessage(messageId) ?: return false
             val action = actionId?.let { id ->
-                message.actions.firstOrNull { it.id == id } ?: return false
+                val actions = (message.content as? InboxContent.Push)?.content?.actions.orEmpty()
+                actions.firstOrNull { it.id == id } ?: return false
             }
             return queueClick(message, action, properties)
         }

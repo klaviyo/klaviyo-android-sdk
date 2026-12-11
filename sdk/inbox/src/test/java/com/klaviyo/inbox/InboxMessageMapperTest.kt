@@ -1,10 +1,11 @@
 package com.klaviyo.inbox
 
+import com.klaviyo.fixtures.BaseTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-internal class InboxMessageMapperTest {
+internal class InboxMessageMapperTest : BaseTest() {
 
     /**
      * Every field holds a different value, so a swapped pair fails
@@ -38,16 +39,18 @@ internal class InboxMessageMapperTest {
         assertEquals("tm-7", message.id)
         assertEquals("Sale today", message.title)
         assertEquals("Everything is 20% off", message.body)
-        assertEquals("https://cdn.example.com/sale.png", message.mediaUrl)
-        assertEquals("png", message.mediaType)
-        assertEquals(mapOf("promo" to "SALE20"), message.customData)
+        assertEquals(InboxMessageType.PUSH, message.type)
+        assertEquals("https://cdn.example.com/sale.png", message.thumbnailUrl)
+        assertEquals(InboxMedia("https://cdn.example.com/sale.png", "png"), message.push.media)
+        assertEquals("Sale today", message.push.title)
+        assertEquals("Everything is 20% off", message.push.body)
+        assertEquals(mapOf("promo" to "SALE20"), message.push.customData)
         assertEquals(5_000L, message.sentAt)
-        assertEquals(6_000L, message.receivedAt)
-        assertEquals("sale", message.collapseId)
-        assertEquals(3, message.badge)
-        assertEquals(true, message.isRead)
-        assertEquals(true, message.isArchived)
-        assertEquals(InboxMessageSource.CAPTURED, message.source)
+        assertEquals(6_000L, message.push.receivedAt)
+        assertEquals(3, message.push.badge)
+        assertEquals(true, message.state.isRead)
+        assertEquals(true, message.state.isArchived)
+        assertEquals(InboxMessageDelivery.CAPTURED, message.delivery)
     }
 
     @Test
@@ -60,7 +63,7 @@ internal class InboxMessageMapperTest {
 
     @Test
     fun `every action keeps its ID, label, type and URL in order`() {
-        val actions = entity.toInboxMessage().actions
+        val actions = entity.toInboxMessage().push.actions
 
         assertEquals(listOf("shop", "site", "open"), actions.map { it.id })
         assertEquals(listOf("Shop", "Visit", "Open"), actions.map { it.label })
@@ -84,15 +87,68 @@ internal class InboxMessageMapperTest {
 
         assertNull(message.title)
         assertNull(message.body)
-        assertNull(message.mediaUrl)
-        assertNull(message.mediaType)
+        assertNull(message.thumbnailUrl)
+        assertNull(message.push.media)
         assertEquals(1_000L, message.sentAt)
-        assertNull(message.collapseId)
-        assertNull(message.badge)
-        assertEquals(emptyList<InboxAction>(), message.actions)
-        assertEquals(false, message.isRead)
-        assertEquals(false, message.isArchived)
+        assertNull(message.push.badge)
+        assertEquals(emptyList<InboxAction>(), message.push.actions)
+        assertEquals(false, message.state.isRead)
+        assertEquals(false, message.state.isArchived)
         assertEquals(InboxDestinationType.OPEN_APP, message.defaultDestination.type)
         assertNull(message.defaultDestination.url)
+    }
+
+    @Test
+    fun `the internal expiry and update time carry over`() {
+        val message = inboxMessageEntity(expiresAt = 9_000L, updatedAt = 8_000L).toInboxMessage()
+
+        assertEquals(9_000L, message.expiresAt)
+        assertEquals(8_000L, message.state.updatedAt)
+    }
+
+    @Test
+    fun `a message with no expiry or state change maps both to null`() {
+        val message = inboxMessageEntity().toInboxMessage()
+
+        assertNull(message.expiresAt)
+        assertNull(message.state.updatedAt)
+    }
+
+    @Test
+    fun `the attribution map stringifies every stored entry`() {
+        val message = inboxMessageEntity(
+            attributionJson = """{"tm":"tm-7","c":"company","flag":true,"off":false,""" +
+                """"count":3,"nested":{"a":1},"gone":null}"""
+        ).toInboxMessage()
+
+        assertEquals(
+            mapOf(
+                "tm" to "tm-7",
+                "c" to "company",
+                "flag" to "1",
+                "off" to "0",
+                "count" to "3",
+                "nested" to """{"a":1}"""
+            ),
+            message.attribution
+        )
+    }
+
+    @Test
+    fun `a missing or unreadable attribution maps to an empty map`() {
+        assertEquals(
+            emptyMap<String, String>(),
+            inboxMessageEntity(attributionJson = null).toInboxMessage().attribution
+        )
+        assertEquals(
+            emptyMap<String, String>(),
+            inboxMessageEntity(attributionJson = "{not json").toInboxMessage().attribution
+        )
+    }
+
+    @Test
+    fun `the message type is derived from its content`() {
+        assertEquals(InboxMessageType.PUSH, entity.toInboxMessage().type)
+        assertEquals(InboxMessageType.UNKNOWN, InboxContent.Unknown("coupon", "{}").type)
     }
 }
