@@ -61,7 +61,7 @@ internal abstract class InboxMessageDao {
     /**
      * One page of the company's messages, newest first by send time. A null [afterSentAt]
      * starts at the newest message. A null [isRead] or [isArchived] matches either state. The type
-     * arguments are described on [TYPE_PREDICATE].
+     * arguments are described on [TYPE_PREDICATE]. A message that has expired at [now] is left out.
      *
      * Pages by keyset on (sentAt, id), the order the index and retention use, so a
      * message captured or removed between pages never shifts the page boundary.
@@ -77,6 +77,7 @@ internal abstract class InboxMessageDao {
             AND (:isRead IS NULL OR isRead = :isRead)
             AND (:isArchived IS NULL OR isArchived = :isArchived)
             AND ($TYPE_PREDICATE)
+            AND ($UNEXPIRED_PREDICATE)
         ORDER BY sentAt DESC, id DESC
         LIMIT :limit
         """
@@ -91,6 +92,7 @@ internal abstract class InboxMessageDao {
         types: List<String>,
         includeUnknown: Boolean,
         knownTypes: List<String>,
+        now: Long,
         limit: Int
     ): List<InboxMessageEntity>
 
@@ -139,14 +141,15 @@ internal abstract class InboxMessageDao {
     ): Int
 
     /**
-     * The company's messages of the given types that are neither read nor archived. The type
-     * arguments are described on [TYPE_PREDICATE].
+     * The company's messages of the given types that are neither read nor archived and have not
+     * expired at [now]. The type arguments are described on [TYPE_PREDICATE].
      */
     @Query(
         """
         SELECT COUNT(*) FROM ${InboxMessageEntity.TABLE_NAME}
         WHERE companyId = :companyId AND isRead = 0 AND isArchived = 0
             AND ($TYPE_PREDICATE)
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     abstract suspend fun countUnread(
@@ -154,7 +157,8 @@ internal abstract class InboxMessageDao {
         matchAllTypes: Boolean,
         types: List<String>,
         includeUnknown: Boolean,
-        knownTypes: List<String>
+        knownTypes: List<String>,
+        now: Long
     ): Int
 
     @Query(
@@ -343,6 +347,23 @@ internal abstract class InboxMessageDao {
         }
     }
 
+    /**
+     * Removes every message that has expired at [now], whatever its company or type. A message
+     * expires when its `expiresAt` is set and at or before [now]. A null `expiresAt` never expires.
+     *
+     * No index covers `expiresAt`: retention keeps each company to its newest 100 messages, so the
+     * table is small enough that the scan costs less than maintaining an index on every write.
+     *
+     * @return How many messages were removed
+     */
+    @Query(
+        """
+        DELETE FROM ${InboxMessageEntity.TABLE_NAME}
+        WHERE expiresAt IS NOT NULL AND expiresAt <= :now
+        """
+    )
+    abstract suspend fun deleteExpired(now: Long): Int
+
     @Query("DELETE FROM ${InboxMessageEntity.TABLE_NAME} WHERE companyId = :companyId")
     abstract suspend fun deleteByCompanyId(companyId: String): Int
 
@@ -378,6 +399,11 @@ internal abstract class InboxMessageDao {
          * `type` is not one of `knownTypes`. SQLite accepts an empty list in `IN ()`, which
          * matches nothing, so an empty scope matches no row.
          */
+        /**
+         * Matches a row that has not expired at `:now`. A null `expiresAt` never expires.
+         */
+        const val UNEXPIRED_PREDICATE = """expiresAt IS NULL OR expiresAt > :now"""
+
         const val TYPE_PREDICATE = """
             :matchAllTypes = 1 OR type IN (:types)
             OR (:includeUnknown = 1 AND type NOT IN (:knownTypes))
