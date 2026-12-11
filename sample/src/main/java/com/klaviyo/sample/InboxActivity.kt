@@ -69,6 +69,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.klaviyo.inbox.InboxAction
 import com.klaviyo.inbox.InboxArchiveFilter
+import com.klaviyo.inbox.InboxContent
 import com.klaviyo.inbox.InboxMessage
 import com.klaviyo.inbox.InboxReadFilter
 import com.klaviyo.inbox.InboxStateChange
@@ -250,13 +251,13 @@ private fun InboxScreen(viewModel: InboxViewModel, onBack: () -> Unit) {
                             onToggleRead = {
                                 viewModel.updateState(
                                     message,
-                                    if (message.isRead) InboxStateChange.MARK_UNREAD else InboxStateChange.MARK_READ
+                                    if (message.state.isRead) InboxStateChange.MARK_UNREAD else InboxStateChange.MARK_READ
                                 )
                             },
                             onToggleArchive = {
                                 viewModel.updateState(
                                     message,
-                                    if (message.isArchived) InboxStateChange.UNARCHIVE else InboxStateChange.ARCHIVE
+                                    if (message.state.isArchived) InboxStateChange.UNARCHIVE else InboxStateChange.ARCHIVE
                                 )
                             }
                         )
@@ -305,7 +306,7 @@ private fun InboxScreen(viewModel: InboxViewModel, onBack: () -> Unit) {
             onToggleArchive = {
                 viewModel.updateState(
                     message,
-                    if (message.isArchived) InboxStateChange.UNARCHIVE else InboxStateChange.ARCHIVE
+                    if (message.state.isArchived) InboxStateChange.UNARCHIVE else InboxStateChange.ARCHIVE
                 )
                 opened = null
             },
@@ -394,9 +395,9 @@ private fun SwipeableRow(
             ) {
                 Text(
                     text = if (toRead) {
-                        if (message.isRead) "Mark unread" else "Mark read"
+                        if (message.state.isRead) "Mark unread" else "Mark read"
                     } else {
-                        if (message.isArchived) "Unarchive" else "Archive"
+                        if (message.state.isArchived) "Unarchive" else "Archive"
                     },
                     color = Color.White,
                     style = MaterialTheme.typography.labelLarge
@@ -419,14 +420,14 @@ private fun SwipeableRow(
                         .size(10.dp)
                         .clip(CircleShape)
                         .background(
-                            if (message.isRead) Color.Transparent else MaterialTheme.colorScheme.primary
+                            if (message.state.isRead) Color.Transparent else MaterialTheme.colorScheme.primary
                         )
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = message.title ?: "(no title)",
-                            fontWeight = if (message.isRead) FontWeight.Normal else FontWeight.Bold,
+                            fontWeight = if (message.state.isRead) FontWeight.Normal else FontWeight.Bold,
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -436,7 +437,7 @@ private fun SwipeableRow(
                         Text(
                             text = relativeTime(message.sentAt),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (message.isRead) {
+                            color = if (message.state.isRead) {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             } else {
                                 MaterialTheme.colorScheme.primary
@@ -452,7 +453,7 @@ private fun SwipeableRow(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (message.isArchived) {
+                    if (message.state.isArchived) {
                         Text(
                             text = "Archived",
                             style = MaterialTheme.typography.labelSmall,
@@ -500,19 +501,14 @@ private fun MessageSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             message.body?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
-            message.mediaUrl?.let {
+            message.thumbnailUrl?.let {
                 Text(
                     text = "Image: $it",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            message.actions.forEach { action ->
-                Button(
-                    onClick = { onTapAction(action) },
-                    modifier = Modifier.semantics { testTag = InboxTestTags.action(action.id) }
-                ) { Text(action.label) }
-            }
+            ContentDetails(message.content, onTapAction)
             val destination = message.defaultDestination
             Text(
                 text = "Tapping this message leads to ${destination.type} → ${destination.url ?: "the app"}. " +
@@ -524,9 +520,31 @@ private fun MessageSheet(
                 onClick = onToggleArchive,
                 modifier = Modifier.semantics { testTag = InboxTestTags.BTN_DETAIL_ARCHIVE }
             ) {
-                Text(if (message.isArchived) "Unarchive" else "Archive")
+                Text(if (message.state.isArchived) "Unarchive" else "Archive")
             }
         }
+    }
+}
+
+/**
+ * What only some kinds of message have. A push brings buttons, and a kind this SDK version does not
+ * recognise is shown as such, so a new kind gets its own branch here rather than a lookup of one
+ * field.
+ */
+@Composable
+private fun ContentDetails(content: InboxContent, onTapAction: (InboxAction) -> Unit) {
+    when (content) {
+        is InboxContent.Push -> content.content.actions.forEach { action ->
+            Button(
+                onClick = { onTapAction(action) },
+                modifier = Modifier.semantics { testTag = InboxTestTags.action(action.id) }
+            ) { Text(action.label) }
+        }
+        is InboxContent.Unknown -> Text(
+            text = "This message is a \"${content.rawType}\", which this version of the SDK does not recognise.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

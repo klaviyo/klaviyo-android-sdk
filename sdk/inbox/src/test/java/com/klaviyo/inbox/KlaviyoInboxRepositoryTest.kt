@@ -454,7 +454,7 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
         val page = repository.fetchPage(InboxQuery(pageSize = 2))
 
         assertEquals(listOf("tm-1", "tm-2"), page.messages.map { it.id })
-        assertEquals(InboxMessageSource.CAPTURED, page.messages.first().source)
+        assertEquals(InboxMessageDelivery.CAPTURED, page.messages.first().delivery)
         assertEquals(
             InboxRecordPosition(second.sentAt, "tm-2"),
             InboxCursorCodec.decode(InboxQuery(cursor = page.nextCursor), API_KEY)

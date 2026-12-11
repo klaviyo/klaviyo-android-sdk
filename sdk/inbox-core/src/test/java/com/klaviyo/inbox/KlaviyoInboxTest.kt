@@ -47,6 +47,21 @@ class KlaviyoInboxTest : BaseTest() {
         return value as T
     }
 
+    private fun message() = InboxMessage(
+        id = "tm-1",
+        content = InboxContent.Push(
+            PushContent(null, null, null, emptyList(), emptyMap(), null, 0L)
+        ),
+        title = null,
+        body = null,
+        thumbnailUrl = null,
+        defaultDestination = InboxDestination(InboxDestinationType.OPEN_APP, null),
+        sentAt = 0L,
+        delivery = InboxMessageDelivery.CAPTURED,
+        state = InboxMessageState(isRead = false, isArchived = false),
+        attribution = emptyMap()
+    )
+
     @Before
     override fun setup() {
         super.setup()
@@ -93,10 +108,7 @@ class KlaviyoInboxTest : BaseTest() {
 
     @Test
     fun `trackMessageClick forwards the message, action and properties`() {
-        val message = InboxMessage(
-            "tm-1", null, null, InboxDestination(InboxDestinationType.OPEN_APP, null), null, null,
-            emptyMap(), emptyList(), 0L, 0L, null, null, false, false, InboxMessageSource.CAPTURED
-        )
+        val message = message()
         val action = InboxAction(
             "a",
             "Shop",
@@ -113,10 +125,7 @@ class KlaviyoInboxTest : BaseTest() {
 
     @Test
     fun `trackMessageClick without an action or properties defaults to none`() {
-        val message = InboxMessage(
-            "tm-1", null, null, InboxDestination(InboxDestinationType.OPEN_APP, null), null, null,
-            emptyMap(), emptyList(), 0L, 0L, null, null, false, false, InboxMessageSource.CAPTURED
-        )
+        val message = message()
 
         KlaviyoInbox.trackMessageClick(message)
 
@@ -125,10 +134,7 @@ class KlaviyoInboxTest : BaseTest() {
 
     @Test
     fun `trackMessageClick does not change message state`() {
-        val message = InboxMessage(
-            "tm-1", null, null, InboxDestination(InboxDestinationType.OPEN_APP, null), null, null,
-            emptyMap(), emptyList(), 0L, 0L, null, null, false, false, InboxMessageSource.CAPTURED
-        )
+        val message = message()
 
         KlaviyoInbox.trackMessageClick(message)
 
@@ -181,10 +187,7 @@ class KlaviyoInboxTest : BaseTest() {
     @Test
     fun `the Java entry point throws when the inbox module is absent for a click`() {
         inbox.unregister()
-        val message = InboxMessage(
-            "tm-1", null, null, InboxDestination(InboxDestinationType.OPEN_APP, null), null, null,
-            emptyMap(), emptyList(), 0L, 0L, null, null, false, false, InboxMessageSource.CAPTURED
-        )
+        val message = message()
 
         assertThrows(MissingKlaviyoModule::class.java) { KlaviyoInbox.trackMessageClick(message) }
     }
