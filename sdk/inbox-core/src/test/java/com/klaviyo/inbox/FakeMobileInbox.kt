@@ -44,7 +44,12 @@ class FakeMobileInbox : MobileInbox {
         return failure?.let { throw it } ?: page
     }
 
-    override suspend fun fetchUnreadCount(): Int = failure?.let { throw it } ?: unreadCount
+    val unreadCountTypes = mutableListOf<Set<InboxMessageType>?>()
+
+    override suspend fun fetchUnreadCount(types: Set<InboxMessageType>?): Int {
+        unreadCountTypes += types
+        return failure?.let { throw it } ?: unreadCount
+    }
 
     override suspend fun updateMessageState(messageId: String, change: InboxStateChange): Boolean {
         stateChanges += messageId to change
@@ -87,8 +92,11 @@ class FakeMobileInbox : MobileInbox {
         return failure?.let { throw it } ?: bulkChangedCount
     }
 
-    override suspend fun clearAll(): Int {
+    val clearAllTypes = mutableListOf<Set<InboxMessageType>?>()
+
+    override suspend fun clearAll(types: Set<InboxMessageType>?): Int {
         clearAllCalls++
+        clearAllTypes += types
         return failure?.let { throw it } ?: clearedCount
     }
 

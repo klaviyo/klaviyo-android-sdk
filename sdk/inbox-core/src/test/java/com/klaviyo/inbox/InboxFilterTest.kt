@@ -54,9 +54,59 @@ class InboxFilterTest {
     }
 
     @Test
+    fun `a filter matches every type unless it names some`() {
+        assertEquals(null, InboxFilter.ALL_MESSAGES.types)
+        assertEquals(
+            null,
+            InboxFilter.where(InboxReadFilter.READ, InboxArchiveFilter.ACTIVE).types
+        )
+        assertEquals(
+            setOf(InboxMessageType.PUSH),
+            InboxFilter.where(
+                InboxReadFilter.READ,
+                InboxArchiveFilter.ACTIVE,
+                setOf(InboxMessageType.PUSH)
+            ).types
+        )
+    }
+
+    @Test
+    fun `filters that differ in types are not equal`() {
+        val push = InboxFilter.where(
+            InboxReadFilter.ALL,
+            InboxArchiveFilter.ALL,
+            setOf(InboxMessageType.PUSH)
+        )
+
+        assertNotEquals(InboxFilter.ALL_MESSAGES, push)
+        assertEquals(
+            push,
+            InboxFilter.where(
+                InboxReadFilter.ALL,
+                InboxArchiveFilter.ALL,
+                setOf(InboxMessageType.PUSH)
+            )
+        )
+        assertEquals(
+            InboxFilter.ALL_MESSAGES,
+            InboxFilter.where(InboxReadFilter.ALL, InboxArchiveFilter.ALL, null)
+        )
+    }
+
+    @Test
+    fun `a filter keeps the types it was built with when the caller's set changes`() {
+        val types = mutableSetOf(InboxMessageType.PUSH)
+        val filter = InboxFilter.where(InboxReadFilter.ALL, InboxArchiveFilter.ALL, types)
+
+        types += InboxMessageType.UNKNOWN
+
+        assertEquals(setOf(InboxMessageType.PUSH), filter.types)
+    }
+
+    @Test
     fun `the string form names both filters`() {
         assertEquals(
-            "InboxFilter(readFilter=UNREAD, archiveFilter=ALL)",
+            "InboxFilter(readFilter=UNREAD, archiveFilter=ALL, types=null)",
             InboxFilter.where(InboxReadFilter.UNREAD, InboxArchiveFilter.ALL).toString()
         )
     }

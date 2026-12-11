@@ -288,7 +288,7 @@ internal class FakeInboxDataSource : LocalInboxDataSource {
         return messages[messageId]?.takeIf { it.companyId == companyId }
     }
 
-    override suspend fun countUnread(companyId: String): Int {
+    override suspend fun countUnread(companyId: String, types: InboxTypeScope): Int {
         calls += "countUnread"
         return 0
     }
@@ -308,6 +308,7 @@ internal class FakeInboxDataSource : LocalInboxDataSource {
         change: InboxStateChange,
         isRead: Boolean?,
         isArchived: Boolean?,
+        types: InboxTypeScope,
         updatedAt: Long
     ): Int {
         calls += "updateStateWhere"
@@ -326,6 +327,13 @@ internal class FakeInboxDataSource : LocalInboxDataSource {
 
     override suspend fun clearByCompanyId(companyId: String): Int {
         calls += "clearByCompanyId"
+        val originalCount = messages.size
+        messages.values.removeAll { it.companyId == companyId }
+        return originalCount - messages.size
+    }
+
+    override suspend fun clearByCompanyIdAndTypes(companyId: String, types: InboxTypeScope): Int {
+        calls += "clearByCompanyIdAndTypes"
         val originalCount = messages.size
         messages.values.removeAll { it.companyId == companyId }
         return originalCount - messages.size

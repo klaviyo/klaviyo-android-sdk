@@ -25,10 +25,59 @@ internal class InboxCursorCodecTest : BaseTest() {
     }
 
     private fun cursorJson(version: Int = 2, kind: String = "local", extra: String = "") =
-        """{"v":$version,"k":"$kind","c":"$API_KEY","r":"ALL","a":"ACTIVE"$extra}"""
+        """{"v":$version,"k":"$kind","c":"$API_KEY","r":"ALL","a":"ACTIVE","y":"*"$extra}"""
 
     private fun cursorOf(json: String) =
         InboxCursor(Base64.encodeToString(json.toByteArray(), Base64.NO_WRAP))
+
+    private fun cursorFor(types: Set<InboxMessageType>?) =
+        InboxCursorCodec.encode(last, InboxQuery(types = types))
+
+    private fun assertAccepted(cursor: InboxCursor, types: Set<InboxMessageType>?) {
+        assertEquals(
+            InboxRecordPosition(5_000L, "tm-9"),
+            InboxCursorCodec.decode(InboxQuery(cursor = cursor, types = types), API_KEY)
+        )
+    }
+
+    private fun assertRejected(cursor: InboxCursor, types: Set<InboxMessageType>?) {
+        val error = assertThrows(InboxException::class.java) {
+            InboxCursorCodec.decode(InboxQuery(cursor = cursor, types = types), API_KEY)
+        }
+        assertTrue(error is InboxException.InvalidCursor)
+    }
+
+    @Test
+    fun `a cursor from push is accepted under push and rejected under every type and unknown`() {
+        val push = setOf(InboxMessageType.PUSH)
+        val cursor = cursorFor(push)
+
+        assertAccepted(cursor, push)
+        assertRejected(cursor, null)
+        assertRejected(cursor, setOf(InboxMessageType.UNKNOWN))
+        assertRejected(cursor, emptySet())
+    }
+
+    @Test
+    fun `a cursor from every type is rejected under push`() {
+        assertRejected(cursorFor(null), setOf(InboxMessageType.PUSH))
+    }
+
+    @Test
+    fun `naming every type is the same as naming none`() {
+        val everyType = InboxMessageType.values().toSet()
+
+        assertAccepted(cursorFor(null), everyType)
+        assertAccepted(cursorFor(everyType), null)
+    }
+
+    @Test
+    fun `a cursor that carries no types is rejected`() {
+        val withoutTypes = cursorJson(extra = ",\"t\":5000,\"i\":\"tm-9\"")
+            .replace(",\"y\":\"*\"", "")
+
+        assertRejected(cursorOf(withoutTypes), null)
+    }
 
     @Test
     fun `a query without a cursor starts at the beginning`() {

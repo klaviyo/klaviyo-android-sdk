@@ -228,6 +228,28 @@ class KlaviyoInboxTest : BaseTest() {
     }
 
     @Test
+    fun `fetchUnreadCount passes the types it was given`() {
+        KlaviyoInbox.fetchUnreadCount(setOf(InboxMessageType.PUSH)) { }
+        KlaviyoInbox.fetchUnreadCount { }
+
+        assertEquals(
+            listOf<Set<InboxMessageType>?>(setOf(InboxMessageType.PUSH), null),
+            inbox.unreadCountTypes
+        )
+    }
+
+    @Test
+    fun `clearAll passes the types it was given`() {
+        KlaviyoInbox.clearAll(setOf(InboxMessageType.UNKNOWN)) { }
+        KlaviyoInbox.clearAll { }
+
+        assertEquals(
+            listOf<Set<InboxMessageType>?>(setOf(InboxMessageType.UNKNOWN), null),
+            inbox.clearAllTypes
+        )
+    }
+
+    @Test
     fun `updateMessageState delivers whether the message exists`() {
         var result: InboxResult<Boolean>? = null
 
