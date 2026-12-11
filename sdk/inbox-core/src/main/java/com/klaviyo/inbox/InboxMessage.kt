@@ -57,6 +57,10 @@ class InboxMessageDelivery private constructor(val rawValue: String) {
 
         @JvmField
         val EXTERNAL = InboxMessageDelivery("external")
+
+        @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+        @JvmStatic
+        fun fromRawValue(rawValue: String) = InboxMessageDelivery(rawValue)
     }
 }
 
