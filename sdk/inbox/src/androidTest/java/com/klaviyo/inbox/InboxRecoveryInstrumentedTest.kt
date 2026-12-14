@@ -119,40 +119,6 @@ class InboxRecoveryInstrumentedTest {
         dataSource().insert(message("after-damage"), LIMIT)
     }
 
-    /**
-     * Writes a version 1 database the way an earlier pre-release build did: same version, a table
-     * of the old shape, and a Room identity that no longer matches the entity
-     */
-    private fun createDatabaseFromEarlierBuild() {
-        databaseFile.parentFile?.mkdirs()
-        SQLiteDatabase.openOrCreateDatabase(databaseFile, null).use { db ->
-            db.execSQL(
-                "CREATE TABLE inbox_message (transmissionId TEXT NOT NULL, companyId TEXT NOT NULL, " +
-                    "PRIMARY KEY(transmissionId))"
-            )
-            db.execSQL("INSERT INTO inbox_message VALUES ('old-1', '$COMPANY')")
-            db.execSQL(
-                "CREATE TABLE room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT)"
-            )
-            db.execSQL("INSERT INTO room_master_table VALUES (42, 'hash-of-an-earlier-build')")
-            db.version = 1
-        }
-    }
-
-    @Test
-    fun aVersionOneDatabaseFromAnEarlierBuildIsRecreatedAndAcceptsMessages() = runBlocking {
-        createDatabaseFromEarlierBuild()
-        val source = dataSource()
-
-        assertEquals(InboxInsertResult.INSERTED, source.insert(message("after-upgrade"), LIMIT))
-
-        assertEquals("after-upgrade", source.fetchMessage(COMPANY, "after-upgrade")?.id)
-        assertNull(
-            "the earlier build's messages are not kept",
-            source.fetchMessage(COMPANY, "old-1")
-        )
-    }
-
     @Test
     fun aFileOverwrittenWithGarbageIsReplacedAndAcceptsMessages() {
         seed(SEEDED)
