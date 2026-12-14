@@ -1337,36 +1337,13 @@ Reads and state changes cover the company the SDK was initialized with, so they 
 `Klaviyo.initialize` has run.
 
 ### The Message Model
-An `InboxMessage` is an envelope plus typed content. The envelope holds what every kind of message has:
+An `InboxMessage` is an envelope plus typed content. The envelope has the `id`, `title` and `body`, an optional
+`thumbnailUrl`, the `defaultDestination`, `sentAt`, `delivery`, `attribution` and `state` (`isRead` and `isArchived`,
+kept on the device only). `content` is `InboxContent.Push`, which adds the full `media`, `actions`, `customData`,
+`badge` and `receivedAt`, or `InboxContent.Unknown` for a kind this SDK version does not recognise. Show an unknown
+message's envelope title and body in a generic row.
 
-| Property | Meaning |
-|---|---|
-| `id` | The push's transmission ID, unique across the inbox |
-| `title`, `body` | The text to show in a list row |
-| `thumbnailUrl` | A small image for the row, or null (see below) |
-| `defaultDestination` | Where a tap on the message leads. The SDK does not navigate |
-| `sentAt` | When Klaviyo sent the message, in epoch milliseconds |
-| `delivery` | How the message reached the device. `captured` for a push the SDK stored |
-| `state` | `isRead` and `isArchived`, which are kept on the device only |
-| `attribution` | Klaviyo's attribution values for the message, as strings |
-| `content` | `InboxContent.Push`, with the full title and body, `media`, `actions`, `customData`, `badge` and `receivedAt`, or `InboxContent.Unknown` |
-
-`InboxMessage.type` is `InboxMessageType.PUSH` for push content. A message whose kind this version of the SDK does
-not recognise has `InboxMessageType.UNKNOWN` and `InboxContent.Unknown`, which keeps the raw type and JSON and has no
-buttons. Show its envelope title and body in a generic row. A new content type is added in a major version, and because
-`types` defaults to every type, it reaches every host when they upgrade.
-
-`thumbnailUrl` is set only when the push's `image_url` is an http or https URL and its `image_type` is an image
-(`jpg`, `jpeg`, `png`, `gif` or `webp`, as an extension or a MIME type, in any case) or missing. A push with a
-video or other media type has no thumbnail, and the push content's `media` still holds its URL and type.
-
-A message that carries an `expires_at` time is removed from the device once that time has passed, and is not returned
-by a page or counted. A message without one stays until retention removes it.
-
-> **Upgrading from a pre-release build:** the inbox database layout changed before release. A device that has the
-> database of an earlier pre-release build gets a new, empty one, so the messages that build captured are lost. No
-> release has stored messages in the earlier layout, so released versions are not affected. During development, clearing
-> the app's data does the same.
+A message with an `expires_at` time is removed once that time passes, and is never returned or counted.
 
 ### Fetching Messages
 `Klaviyo.mobileInbox.fetchPage` returns one page of messages, newest first. By default a page holds unarchived
@@ -1376,13 +1353,8 @@ archived state, and pass `nextCursor` from one page into the next query to keep 
 Kotlin calls are `suspend` functions that are safe to call from the main thread, and failures throw
 `InboxException`. `fetchUnreadCount` returns the count of unread, unarchived messages, which is what an inbox badge might show.
 
-#### Message types
-Every call that reads or changes messages takes `types`: `InboxQuery(types = ...)`, `fetchUnreadCount(types)`,
-`clearAll(types)` and `InboxFilter.where(read, archive, types)`. Leave it out and the call covers every type,
-including `InboxMessageType.UNKNOWN`, which holds messages of a type this version of the SDK has no case for. An app
-that displays only some types should pass them, for example `setOf(InboxMessageType.PUSH)`, so the page, the badge
-count and bulk changes all describe the same messages. An empty set matches nothing. A cursor is bound to the types
-it was issued for, like its filters. `Klaviyo.resetProfile()` clears every type regardless.
+Every read and bulk call takes an optional `types` set, and covers every type when it is left out. An app that
+shows only push messages can pass `setOf(InboxMessageType.PUSH)` so the page, the badge count and bulk changes agree.
 
 <details open>
    <summary>Kotlin</summary>
