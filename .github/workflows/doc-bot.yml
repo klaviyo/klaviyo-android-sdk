@@ -66,6 +66,7 @@ jobs:
           path: docs-branch
           fetch-depth: 1
           token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
 
       - name: Git config
         id: gitconfig
@@ -137,6 +138,8 @@ jobs:
       - name: Commit and push documentation
         id: push
         working-directory: docs-branch
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           git add ./docs
           if git diff --cached --quiet; then
@@ -146,7 +149,7 @@ jobs:
           fi
 
           git commit -m "${{ env.CI_COMMIT_MESSAGE }}"
-          git push origin HEAD:documentation
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:documentation
           echo "pushed=true" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
