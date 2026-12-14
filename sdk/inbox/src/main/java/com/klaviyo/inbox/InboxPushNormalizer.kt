@@ -107,8 +107,9 @@ internal object InboxPushNormalizer {
      */
     private fun parseCustomData(json: String?): Map<String, String> = try {
         json?.let { JSONObject(it).toStringMap() }.orEmpty()
-    } catch (e: JSONException) {
-        Registry.log.warning("Unable to parse Klaviyo push key-value pairs: ${e.message}")
+    } catch (_: JSONException) {
+        // The exception message quotes the input, which is custom data, so it stays out of the log
+        Registry.log.warning("Unable to parse Klaviyo push key-value pairs")
         emptyMap()
     }
 
