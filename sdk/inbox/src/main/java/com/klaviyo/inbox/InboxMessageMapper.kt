@@ -24,11 +24,12 @@ internal fun InboxMessageEntity.toInboxMessage() = InboxMessage(
 
 /**
  * Reads the stored content according to [InboxMessageEntity.type]. A type this version has no case
- * for keeps its raw type and JSON.
+ * for keeps its raw type and JSON. A push whose stored content cannot be read keeps the title and
+ * body of its envelope and has no actions, custom data, media or badge.
  */
 private fun InboxMessageEntity.toInboxContent(): InboxContent = when (type) {
     InboxMessageEntity.TYPE_PUSH -> {
-        val push = InboxContentCodec.decodePush(contentJson, sentAt)
+        val push = InboxContentCodec.decodePush(contentJson, sentAt, title, body)
         InboxContent.Push(
             PushContent(
                 title = push.title,

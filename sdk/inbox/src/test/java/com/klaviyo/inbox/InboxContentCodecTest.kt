@@ -146,6 +146,14 @@ internal class InboxContentCodecTest : BaseTest() {
         verify { spyLog.warning(any(), any()) }
     }
 
+    @Test
+    fun `a blob that is not JSON reads as the fallback text and default push content`() {
+        assertEquals(
+            InboxPushContentRecord("Title", "Body", null, emptyList(), emptyMap(), null, sentAt),
+            InboxContentCodec.decodePush("{not json", sentAt, "Title", "Body")
+        )
+    }
+
     /** The JSON as plain maps and lists, so key order is not part of the comparison */
     private fun structure(value: Any?): Any? = when (value) {
         is JSONObject -> value.keys().asSequence().associateWith { structure(value.get(it)) }

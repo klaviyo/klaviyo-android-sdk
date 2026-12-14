@@ -61,13 +61,29 @@ internal object InboxContentCodec {
 
     /**
      * @param sentAt Stands in for the receive time when the stored one is missing or unreadable
+     * @param fallbackTitle The title when the whole blob cannot be read, so the message keeps the
+     *  text its envelope has
+     * @param fallbackBody The body when the whole blob cannot be read
      */
-    fun decodePush(json: String, sentAt: Long): InboxPushContentRecord {
+    fun decodePush(
+        json: String,
+        sentAt: Long,
+        fallbackTitle: String? = null,
+        fallbackBody: String? = null
+    ): InboxPushContentRecord {
         val obj = try {
             JSONObject(json)
         } catch (e: JSONException) {
             Registry.log.warning("Mobile Inbox could not read stored push content", e)
-            JSONObject()
+            return InboxPushContentRecord(
+                title = fallbackTitle,
+                body = fallbackBody,
+                media = null,
+                actions = emptyList(),
+                customData = emptyMap(),
+                badge = null,
+                receivedAt = sentAt
+            )
         }
         return InboxPushContentRecord(
             title = obj.piece(TITLE_KEY, null) { getStringNullable(TITLE_KEY) },

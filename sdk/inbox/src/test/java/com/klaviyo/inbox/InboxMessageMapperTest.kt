@@ -189,8 +189,10 @@ internal class InboxMessageMapperTest : BaseTest() {
     }
 
     @Test
-    fun `a damaged push blob maps to push content with defaults and the message stays a push`() {
+    fun `a damaged push blob maps to the envelope text with defaults and the message stays a push`() {
         val message = inboxMessageEntity(
+            title = "Envelope title",
+            body = "Envelope body",
             sentAt = 2_000L,
             receivedAt = 3_000L,
             contentJson = "{not json"
@@ -198,8 +200,25 @@ internal class InboxMessageMapperTest : BaseTest() {
 
         assertEquals(InboxMessageType.PUSH, message.type)
         assertEquals(
-            PushContent(null, null, null, emptyList(), emptyMap(), null, 2_000L),
+            PushContent(
+                "Envelope title",
+                "Envelope body",
+                null,
+                emptyList(),
+                emptyMap(),
+                null,
+                2_000L
+            ),
             message.push
         )
+    }
+
+    @Test
+    fun `a damaged push blob with no envelope text maps to no text`() {
+        val message = inboxMessageEntity(title = null, body = null, contentJson = "{not json")
+            .toInboxMessage()
+
+        assertEquals(null, message.push.title)
+        assertEquals(null, message.push.body)
     }
 }
