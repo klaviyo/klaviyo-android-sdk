@@ -12,12 +12,17 @@ import com.klaviyo.analytics.networking.requests.AggregateEventPayload
 import com.klaviyo.analytics.state.State
 import com.klaviyo.core.Registry
 import com.klaviyo.core.auth.AuthTokenManager
+import com.klaviyo.core.utils.AdvancedAPI
 import com.klaviyo.fixtures.BaseTest
 import com.klaviyo.fixtures.MockIntent
 import com.klaviyo.fixtures.mockDeviceProperties
 import com.klaviyo.fixtures.unmockDeviceProperties
+import com.klaviyo.forms.FormDisplayGate
+import com.klaviyo.forms.FormDisplayReply
 import com.klaviyo.forms.FormLifecycleEvent
 import com.klaviyo.forms.FormLifecycleHandler
+import com.klaviyo.forms.FormWillDisplay
+import com.klaviyo.forms.FormWillDisplayHandler
 import com.klaviyo.forms.presentation.PresentationManager
 import com.klaviyo.forms.presentation.PresentationState
 import com.klaviyo.forms.preview.FormsPreviewTokenStore
@@ -44,6 +49,7 @@ import org.junit.Test
 /**
  * @see KlaviyoNativeBridge
  */
+@OptIn(AdvancedAPI::class)
 internal class KlaviyoNativeBridgeTest : BaseTest() {
 
     private val mockApiClient: ApiClient = mockk(relaxed = true)
@@ -719,280 +725,161 @@ internal class KlaviyoNativeBridgeTest : BaseTest() {
         verify { spyLog.warning(any(), null) }
     }
 
-    // --- FormWillOpenQuery / form gating tests ---
-
     private val mockJsBridge: JsBridge = mockk(relaxed = true)
 
-    private fun setupJsBridge() {
+    private fun withDisplayQuery(block: () -> Unit) {
         Registry.register<JsBridge>(mockJsBridge)
         every { mockWebViewClient.getWebView() } returns mockk<View>()
-    }
-
-    private fun cleanupJsBridge() {
-        Registry.unregister<JsBridge>()
+        try {
+            block()
+        } finally {
+            Registry.unregister<FormDisplayGate>()
+            Registry.unregister<FormLifecycleHandler>()
+            Registry.unregister<JsBridge>()
+        }
     }
 
     @Test
-    fun `formWillOpenQuery allows form when no lifecycle handler is registered`() {
-        setupJsBridge()
+    fun `lifecycle observer alone allows form immediately`() = withDisplayQuery {
+        val events = mutableListOf<FormLifecycleEvent>()
+        Registry.register<FormLifecycleHandler>(FormLifecycleHandler { events.add(it) })
 
         postMessage("""{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}""")
 
-        verify { mockJsBridge.formWillOpenContinuation("abc", true) }
-        cleanupJsBridge()
+        verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", true) }
+        assertTrue(events.isEmpty())
     }
 
     @Test
-    fun `formWillOpenQuery calls lifecycle handler and accepts form`() {
-        setupJsBridge()
+    fun `formWillOpenQuery allows form when no display handler is registered`() = withDisplayQuery {
+        postMessage("""{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}""")
 
-        val events = mutableListOf<FormLifecycleEvent>()
-        val handler = FormLifecycleHandler { event ->
-            events.add(event)
-            if (event is FormLifecycleEvent.FormWillDisplay) {
-                event.accept()
-            }
-        }
-        Registry.register<FormLifecycleHandler>(handler)
+        verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", true) }
+    }
+
+    @Test
+    fun `synchronous display handler can reject form immediately`() = withDisplayQuery {
+        val forms = mutableListOf<FormWillDisplay>()
+        Registry.register<FormDisplayGate>(
+            FormDisplayGate.Synchronous(
+                FormWillDisplayHandler { form ->
+                    forms.add(form)
+                    false
+                }
+            )
+        )
 
         postMessage(
             """{"type":"formWillOpenQuery","data":{"formId":"abc","formName":"My Form","formType":"POPUP"}}"""
         )
 
-        assertEquals(1, events.size)
-        val event = events[0] as FormLifecycleEvent.FormWillDisplay
-        assertEquals("abc", event.formId)
-        assertEquals("My Form", event.formName)
-        assertEquals("POPUP", event.formType)
-        verify { mockJsBridge.formWillOpenContinuation("abc", true) }
-
-        Registry.unregister<FormLifecycleHandler>()
-        cleanupJsBridge()
+        assertEquals(listOf(FormWillDisplay("abc", "My Form", "POPUP")), forms)
+        verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", false) }
+        staticClock.execute(KlaviyoNativeBridge.FORM_GATING_TIMEOUT_MS)
+        verify(exactly = 0) { mockJsBridge.formWillOpenContinuation("abc", true) }
     }
 
     @Test
-    fun `formWillOpenQuery calls lifecycle handler and rejects form`() {
-        setupJsBridge()
-
-        val handler = FormLifecycleHandler { event ->
-            if (event is FormLifecycleEvent.FormWillDisplay) {
-                event.reject()
-            }
-        }
-        Registry.register<FormLifecycleHandler>(handler)
-
-        postMessage(
-            """{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}"""
+    fun `formWillOpenQuery fails open when synchronous display handler throws`() = withDisplayQuery {
+        Registry.register<FormDisplayGate>(
+            FormDisplayGate.Synchronous(
+                FormWillDisplayHandler { throw RuntimeException("handler crash") }
+            )
         )
 
-        verify { mockJsBridge.formWillOpenContinuation("abc", false) }
+        postMessage("""{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}""")
 
-        Registry.unregister<FormLifecycleHandler>()
-        cleanupJsBridge()
-    }
-
-    @Test
-    fun `formWillOpenQuery only sends one continuation even if both accept and reject are called`() {
-        setupJsBridge()
-
-        val handler = FormLifecycleHandler { event ->
-            if (event is FormLifecycleEvent.FormWillDisplay) {
-                event.accept()
-                event.reject() // Second call should be ignored
-            }
-        }
-        Registry.register<FormLifecycleHandler>(handler)
-
-        postMessage(
-            """{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}"""
-        )
-
-        // Only one continuation call should have been made
         verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", true) }
-        verify(exactly = 0) { mockJsBridge.formWillOpenContinuation("abc", false) }
-
-        Registry.unregister<FormLifecycleHandler>()
-        cleanupJsBridge()
+        verify { spyLog.error("Form display handler threw an exception", any<RuntimeException>()) }
     }
 
     @Test
-    fun `formWillOpenQuery fails open when lifecycle handler throws`() {
-        setupJsBridge()
-
-        val handler = FormLifecycleHandler { _ ->
-            throw RuntimeException("handler crash")
-        }
-        Registry.register<FormLifecycleHandler>(handler)
-
-        postMessage(
-            """{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}"""
-        )
-
-        verify { mockJsBridge.formWillOpenContinuation("abc", true) }
-        verify { spyLog.error("Form lifecycle callback threw an exception", any<RuntimeException>()) }
-
-        Registry.unregister<FormLifecycleHandler>()
-        cleanupJsBridge()
-    }
-
-    @Test
-    fun `formWillOpenQuery uses empty string for missing formId`() {
-        setupJsBridge()
-
+    fun `formWillOpenQuery uses empty string for missing formId`() = withDisplayQuery {
         postMessage("""{"type":"formWillOpenQuery","data":{}}""")
 
         verify { mockJsBridge.formWillOpenContinuation("", true) }
-        cleanupJsBridge()
     }
 
     @Test
-    fun `formWillOpenQuery with empty formId and handler registered logs warning`() {
-        setupJsBridge()
-
-        val handler = FormLifecycleHandler { event ->
-            if (event is FormLifecycleEvent.FormWillDisplay) {
-                event.accept()
-            }
-        }
-        Registry.register<FormLifecycleHandler>(handler)
+    fun `formWillOpenQuery with empty formId and display handler registered logs warning`() = withDisplayQuery {
+        Registry.register<FormDisplayGate>(
+            FormDisplayGate.Synchronous(FormWillDisplayHandler { true })
+        )
 
         postMessage("""{"type":"formWillOpenQuery","data":{"formId":"","formType":"POPUP"}}""")
 
         verify { spyLog.warning("formWillOpenQuery received with empty formId", null) }
         verify { mockJsBridge.formWillOpenContinuation("", true) }
-
-        Registry.unregister<FormLifecycleHandler>()
-        cleanupJsBridge()
     }
 
     @Test
-    fun `formWillOpenQuery fails open after three seconds without a response`() {
-        setupJsBridge()
-
-        // Handler that deliberately does NOT call accept or reject
-        val handler = FormLifecycleHandler { _ -> }
-        Registry.register<FormLifecycleHandler>(handler)
-
-        postMessage(
-            """{"type":"formWillOpenQuery","data":{"formId":"timeout123","formType":"POPUP"}}"""
+    fun `bridge display timeout allows form once and finishes reply`() = withDisplayQuery {
+        var reply: FormDisplayReply? = null
+        var completions = 0
+        Registry.register<FormDisplayGate>(
+            FormDisplayGate.Bridge { _, request ->
+                reply = request
+                request.onFinished { completions++ }
+            }
         )
 
-        // Handler was called but didn't respond — no continuation yet
-        verify(exactly = 0) { mockJsBridge.formWillOpenContinuation(any(), any()) }
+        postMessage("""{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}""")
+        staticClock.execute(KlaviyoNativeBridge.FORM_GATING_TIMEOUT_MS - 1L)
 
-        staticClock.execute(2_999L)
         verify(exactly = 0) { mockJsBridge.formWillOpenContinuation(any(), any()) }
+        assertEquals(0, completions)
 
         staticClock.execute(1L)
+        requireNotNull(reply).resolve(false)
 
-        // Timeout should have fired fail-open
-        verify { mockJsBridge.formWillOpenContinuation("timeout123", true) }
-        verify {
-            spyLog.warning(
-                "Form gating timeout expired for formId=timeout123; allowing form (fail-open)",
-                null
-            )
-        }
-
-        Registry.unregister<FormLifecycleHandler>()
-        cleanupJsBridge()
-    }
-
-    @Test
-    fun `formWillOpenQuery timeout does not double-send after accept`() {
-        setupJsBridge()
-
-        val handler = FormLifecycleHandler { event ->
-            if (event is FormLifecycleEvent.FormWillDisplay) {
-                event.accept()
-            }
-        }
-        Registry.register<FormLifecycleHandler>(handler)
-
-        postMessage(
-            """{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}"""
-        )
-
-        // Handler already called accept
         verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", true) }
-
-        // Advance clock past timeout — should NOT send again
-        staticClock.execute(KlaviyoNativeBridge.FORM_GATING_TIMEOUT_MS)
-
-        // Still exactly 1 call
-        verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", any()) }
-
-        Registry.unregister<FormLifecycleHandler>()
-        cleanupJsBridge()
+        verify(exactly = 0) { mockJsBridge.formWillOpenContinuation("abc", false) }
+        assertEquals(1, completions)
     }
 
     @Test
-    fun `formWillOpenQuery accept and reject from different calls only sends first`() {
-        setupJsBridge()
+    fun `bridge display reply uses the first decision and cleans up after completion`() = withDisplayQuery {
+        var reply: FormDisplayReply? = null
+        var completions = 0
+        Registry.register<FormDisplayGate>(FormDisplayGate.Bridge { _, request -> reply = request })
 
-        var capturedEvent: FormLifecycleEvent.FormWillDisplay? = null
-        val handler = FormLifecycleHandler { event ->
-            if (event is FormLifecycleEvent.FormWillDisplay) {
-                capturedEvent = event
-            }
+        postMessage("""{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}""")
+        requireNotNull(reply).apply {
+            resolve(false)
+            onFinished { completions++ }
+            resolve(true)
         }
-        Registry.register<FormLifecycleHandler>(handler)
-
-        postMessage(
-            """{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}"""
-        )
-
-        // Simulate calling reject first, then accept from "another thread"
-        capturedEvent!!.reject()
-        capturedEvent!!.accept()
+        staticClock.execute(KlaviyoNativeBridge.FORM_GATING_TIMEOUT_MS)
 
         verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", false) }
         verify(exactly = 0) { mockJsBridge.formWillOpenContinuation("abc", true) }
-
-        Registry.unregister<FormLifecycleHandler>()
-        cleanupJsBridge()
+        assertEquals(1, completions)
     }
 
     @Test
-    fun `retained gate accept does not reach replacement webview`() {
-        verifyRetiredGateDecisionIsIgnored { it.accept() }
-    }
-
-    @Test
-    fun `retained gate reject does not reach replacement webview`() {
-        verifyRetiredGateDecisionIsIgnored { it.reject() }
-    }
-
-    private fun verifyRetiredGateDecisionIsIgnored(
-        decide: (FormLifecycleEvent.FormWillDisplay) -> Unit
-    ) {
-        setupJsBridge()
-        val events = mutableListOf<FormLifecycleEvent.FormWillDisplay>()
-        val handler = FormLifecycleHandler { event ->
-            if (event is FormLifecycleEvent.FormWillDisplay) events.add(event)
-        }
-        Registry.register<FormLifecycleHandler>(handler)
+    fun `retired display gate decision does not reach replacement webview`() = withDisplayQuery {
+        val replies = mutableListOf<FormDisplayReply>()
+        Registry.register<FormDisplayGate>(
+            FormDisplayGate.Bridge { _, reply -> replies.add(reply) }
+        )
         val message = """{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}"""
         postMessage(message)
 
         every { mockWebViewClient.getWebView() } returns mockk<View>()
         postMessage(message)
-        decide(events.first())
+        replies.first().resolve(true)
 
         verify(exactly = 0) { mockJsBridge.formWillOpenContinuation(any(), any()) }
-        events.last().reject()
+        replies.last().resolve(false)
         verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", false) }
-        Registry.unregister<FormLifecycleHandler>()
     }
 
     @Test
-    fun `retired gate timeout does not reach replacement webview`() {
-        setupJsBridge()
-        val events = mutableListOf<FormLifecycleEvent.FormWillDisplay>()
-        val handler = FormLifecycleHandler { event ->
-            if (event is FormLifecycleEvent.FormWillDisplay) events.add(event)
-        }
-        Registry.register<FormLifecycleHandler>(handler)
+    fun `retired gate timeout does not reach replacement webview`() = withDisplayQuery {
+        val replies = mutableListOf<FormDisplayReply>()
+        Registry.register<FormDisplayGate>(
+            FormDisplayGate.Bridge { _, reply -> replies.add(reply) }
+        )
         val message = """{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}"""
         postMessage(message)
 
@@ -1003,9 +890,8 @@ internal class KlaviyoNativeBridgeTest : BaseTest() {
 
         verify(exactly = 0) { mockJsBridge.formWillOpenContinuation(any(), any()) }
         staticClock.execute(1L)
-        events.last().reject()
+        replies.last().resolve(false)
         verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", true) }
         verify(exactly = 0) { mockJsBridge.formWillOpenContinuation("abc", false) }
-        Registry.unregister<FormLifecycleHandler>()
     }
 }
