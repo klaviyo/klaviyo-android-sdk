@@ -29,7 +29,6 @@ jobs:
       pages: read
     env:
       CI_COMMIT_MESSAGE: Generated docs for ${{ github.sha }}
-      MAGE_APP_CLIENT_ID: ${{ secrets.MAGE_APP_CLIENT_ID }}
 
     steps:
       - name: Record commit
@@ -53,10 +52,9 @@ jobs:
 
       - name: Create klaviyo-mage token
         id: app-token
-        if: env.MAGE_APP_CLIENT_ID != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          client-id: ${{ env.MAGE_APP_CLIENT_ID }}
+          client-id: ${{ secrets.MAGE_APP_CLIENT_ID }}
           private-key: ${{ secrets.MAGE_APP_PRIVATE_KEY }}
           permission-contents: write
 
@@ -67,21 +65,14 @@ jobs:
           ref: documentation
           path: docs-branch
           fetch-depth: 1
-          token: ${{ steps.app-token.outputs.token || secrets.GH_ACTION_ACCESS_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Git config
         id: gitconfig
         working-directory: docs-branch
-        env:
-          APP_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
-          if [ -n "$APP_TOKEN" ]; then
-            git config user.name 'klaviyo-mage[bot]'
-            git config user.email '367056990+klaviyo-mage[bot]@users.noreply.github.com'
-          else
-            git config user.name github-actions
-            git config user.email github-actions@github.com
-          fi
+          git config user.name 'klaviyo-mage[bot]'
+          git config user.email '367056990+klaviyo-mage[bot]@users.noreply.github.com'
 
       - name: Announce docs publish on Slack
         id: slack_start
@@ -248,7 +239,7 @@ jobs:
           elif [ "$JOB_STATUS" == "failure" ]; then
             status=failure
             title="Android SDK \`$VERSION\` docs failed"
-            body="Failed at $FAILED_STEP. Common issue: check the \`klaviyo-mage\` GitHub App token (\`MAGE_APP_CLIENT_ID\`, \`MAGE_APP_PRIVATE_KEY\`) or, if \`MAGE_APP_CLIENT_ID\` is unset, whether \`GH_ACTION_ACCESS_TOKEN\` has expired."
+            body="Failed at $FAILED_STEP. Common issue: check the \`klaviyo-mage\` GitHub App secrets (\`MAGE_APP_CLIENT_ID\`, \`MAGE_APP_PRIVATE_KEY\`)."
           elif [ "$PUSHED" == "true" ] && [ "$PAGES" == "built" ]; then
             status=success
             title="Android SDK \`$VERSION\` docs live on GitHub Pages"
