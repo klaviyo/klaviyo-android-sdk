@@ -44,6 +44,8 @@ jobs:
     concurrency:
       group: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') && 'jitpack-master' || format('jitpack-{0}', github.event.release.tag_name || github.event.pull_request.head.sha || github.sha) }}
       cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    env:
+      MAGE_APP_ID: ${{ secrets.MAGE_APP_ID }}
     # Run on releases, pushes, workflow_dispatch, or PRs with the jitpack:build label
     if: |
       github.event_name != 'pull_request' ||
@@ -165,12 +167,24 @@ jobs:
             Release|${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
             Commit|${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
 
+      - name: Create klaviyo-mage token
+        id: app-token
+        if: success() && github.ref_type == 'tag' && env.MAGE_APP_ID != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ env.MAGE_APP_ID }}
+          private-key: ${{ secrets.MAGE_APP_PRIVATE_KEY }}
+          owner: klaviyo
+          repositories: klaviyo-android-test-app
+          permission-contents: write
+
       - name: Dispatch SDK bump to test app
         id: test_app_dispatch
         if: success() && github.ref_type == 'tag'
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ secrets.X_REPO_PAT }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.X_REPO_PAT }}
           TAG_NAME: ${{ github.ref_name }}
         run: |
           if [[ ! "$TAG_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
