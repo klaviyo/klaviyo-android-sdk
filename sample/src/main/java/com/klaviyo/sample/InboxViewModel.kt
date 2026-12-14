@@ -92,11 +92,12 @@ class InboxViewModel : ViewModel() {
 
     /**
      * A cursor only continues the query it came from, so changing the types starts over from the first
-     * page, which [reload] does.
+     * page, which [reload] does. The pages and count loaded for the previous types are cleared, so a
+     * failed read never leaves them on screen under the new selection.
      */
     fun setTypes(types: Set<InboxMessageType>?) {
         if (types == _state.value.types) return
-        _state.update { it.copy(types = types) }
+        _state.update { it.copy(types = types, pages = emptyList(), unreadCount = null) }
         reload()
     }
 
