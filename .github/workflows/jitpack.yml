@@ -45,7 +45,7 @@ jobs:
       group: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') && 'jitpack-master' || format('jitpack-{0}', github.event.release.tag_name || github.event.pull_request.head.sha || github.sha) }}
       cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
     env:
-      MAGE_APP_ID: ${{ secrets.MAGE_APP_ID }}
+      MAGE_APP_CLIENT_ID: ${{ secrets.MAGE_APP_CLIENT_ID }}
     # Run on releases, pushes, workflow_dispatch, or PRs with the jitpack:build label
     if: |
       github.event_name != 'pull_request' ||
@@ -169,10 +169,10 @@ jobs:
 
       - name: Create klaviyo-mage token
         id: app-token
-        if: success() && github.ref_type == 'tag' && env.MAGE_APP_ID != ''
+        if: success() && github.ref_type == 'tag' && env.MAGE_APP_CLIENT_ID != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ env.MAGE_APP_ID }}
+          client-id: ${{ env.MAGE_APP_CLIENT_ID }}
           private-key: ${{ secrets.MAGE_APP_PRIVATE_KEY }}
           owner: klaviyo
           repositories: klaviyo-android-test-app

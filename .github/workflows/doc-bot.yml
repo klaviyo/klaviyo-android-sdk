@@ -29,7 +29,7 @@ jobs:
       pages: read
     env:
       CI_COMMIT_MESSAGE: Generated docs for ${{ github.sha }}
-      MAGE_APP_ID: ${{ secrets.MAGE_APP_ID }}
+      MAGE_APP_CLIENT_ID: ${{ secrets.MAGE_APP_CLIENT_ID }}
 
     steps:
       - name: Record commit
@@ -53,10 +53,10 @@ jobs:
 
       - name: Create klaviyo-mage token
         id: app-token
-        if: env.MAGE_APP_ID != ''
+        if: env.MAGE_APP_CLIENT_ID != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ env.MAGE_APP_ID }}
+          client-id: ${{ env.MAGE_APP_CLIENT_ID }}
           private-key: ${{ secrets.MAGE_APP_PRIVATE_KEY }}
           owner: klaviyo
           repositories: ${{ github.event.repository.name }}
@@ -249,7 +249,7 @@ jobs:
           elif [ "$JOB_STATUS" == "failure" ]; then
             status=failure
             title="Android SDK \`$VERSION\` docs failed"
-            body="Failed at $FAILED_STEP. Common issue: check the \`klaviyo-mage\` GitHub App token (\`MAGE_APP_ID\`, \`MAGE_APP_PRIVATE_KEY\`) or, if \`MAGE_APP_ID\` is unset, whether \`GH_ACTION_ACCESS_TOKEN\` has expired."
+            body="Failed at $FAILED_STEP. Common issue: check the \`klaviyo-mage\` GitHub App token (\`MAGE_APP_CLIENT_ID\`, \`MAGE_APP_PRIVATE_KEY\`) or, if \`MAGE_APP_CLIENT_ID\` is unset, whether \`GH_ACTION_ACCESS_TOKEN\` has expired."
           elif [ "$PUSHED" == "true" ] && [ "$PAGES" == "built" ]; then
             status=success
             title="Android SDK \`$VERSION\` docs live on GitHub Pages"
