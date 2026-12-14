@@ -5,6 +5,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.klaviyo.core.Registry
+import kotlinx.coroutines.CancellationException
 
 @Dao
 internal abstract class InboxMessageDao {
@@ -35,6 +37,8 @@ internal abstract class InboxMessageDao {
      * Stores the message unless its ID is already present, removes every message that has expired
      * at [now], then trims the company to [limit]. Removing the expired ones first means they never
      * count against the limit, so a push that arrives already expired cannot push out a live message.
+     * A removal that fails is logged and the message is still stored and trimmed, since the queries
+     * leave out expired messages anyway.
      *
      * @return True when the message was stored, false when it was a duplicate
      */
@@ -42,10 +46,20 @@ internal abstract class InboxMessageDao {
     open suspend fun insertAndTrim(message: InboxMessageEntity, limit: Int, now: Long): Boolean {
         val inserted = insert(message) != IGNORED_ROW_ID
         if (inserted) {
-            deleteExpired(now)
+            purgeExpiredBestEffort(now)
             trim(message.companyId, limit)
         }
         return inserted
+    }
+
+    private suspend fun purgeExpiredBestEffort(now: Long) {
+        try {
+            deleteExpired(now)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Registry.log.warning("Mobile Inbox could not remove expired messages", e)
+        }
     }
 
     @Query("SELECT * FROM ${InboxMessageEntity.TABLE_NAME} WHERE id = :id")
