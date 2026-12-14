@@ -52,6 +52,12 @@ internal data class InboxMessageEntity(
     val updatedAt: Long? = null,
     val contentJson: String
 ) {
+    /**
+     * Whether the message has expired at [now], in epoch milliseconds. The boundary is inclusive,
+     * and a message with no [expiresAt] never expires.
+     */
+    fun hasExpiredAt(now: Long): Boolean = expiresAt?.let { it <= now } ?: false
+
     companion object {
         const val TABLE_NAME = "inbox_message"
 

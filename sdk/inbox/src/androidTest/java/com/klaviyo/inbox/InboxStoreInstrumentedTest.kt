@@ -91,7 +91,7 @@ class InboxStoreInstrumentedTest {
         val dao = dao
         val message = message("tm-1", sentAt = 5_000L).withEveryTimestamp()
 
-        assertTrue(dao.insertAndTrim(message, LIMIT))
+        assertTrue(dao.insertAndTrim(message, LIMIT, NOW))
 
         assertEquals(message, dao.get("tm-1"))
     }
@@ -115,8 +115,8 @@ class InboxStoreInstrumentedTest {
         val dao = dao
         val first = message("tm-1")
 
-        assertTrue(dao.insertAndTrim(first, LIMIT))
-        assertFalse(dao.insertAndTrim(first.copy(title = "Changed"), LIMIT))
+        assertTrue(dao.insertAndTrim(first, LIMIT, NOW))
+        assertFalse(dao.insertAndTrim(first.copy(title = "Changed"), LIMIT, NOW))
 
         assertEquals(first, dao.get("tm-1"))
     }
@@ -126,7 +126,7 @@ class InboxStoreInstrumentedTest {
         val dao = dao
 
         val results = (1..CONCURRENT_INSERTS).map {
-            async(Dispatchers.IO) { dao.insertAndTrim(message("tm-1"), LIMIT) }
+            async(Dispatchers.IO) { dao.insertAndTrim(message("tm-1"), LIMIT, NOW) }
         }.awaitAll()
 
         assertEquals(1, results.count { it })
@@ -137,11 +137,11 @@ class InboxStoreInstrumentedTest {
     fun retentionKeepsTheNewestBySentAt() = runBlocking {
         val dao = dao
         // Inserted out of order; a push with no send time is stored with sentAt = receivedAt
-        dao.insertAndTrim(message("old", sentAt = 100L), 3)
-        dao.insertAndTrim(message("new", sentAt = 500L), 3)
-        dao.insertAndTrim(message("mid", sentAt = 300L), 3)
-        dao.insertAndTrim(message("unsent", receivedAt = 400L), 3)
-        dao.insertAndTrim(message("newest", sentAt = 600L), 3)
+        dao.insertAndTrim(message("old", sentAt = 100L), 3, NOW)
+        dao.insertAndTrim(message("new", sentAt = 500L), 3, NOW)
+        dao.insertAndTrim(message("mid", sentAt = 300L), 3, NOW)
+        dao.insertAndTrim(message("unsent", receivedAt = 400L), 3, NOW)
+        dao.insertAndTrim(message("newest", sentAt = 600L), 3, NOW)
 
         assertEquals(listOf("newest", "new", "unsent"), dao.idsByCompanyId(COMPANY))
     }
@@ -149,9 +149,9 @@ class InboxStoreInstrumentedTest {
     @Test
     fun retentionBreaksSentAtTiesByID() = runBlocking {
         val dao = dao
-        dao.insertAndTrim(message("a", sentAt = 100L), 2)
-        dao.insertAndTrim(message("b", sentAt = 100L), 2)
-        dao.insertAndTrim(message("c", sentAt = 100L), 2)
+        dao.insertAndTrim(message("a", sentAt = 100L), 2, NOW)
+        dao.insertAndTrim(message("b", sentAt = 100L), 2, NOW)
+        dao.insertAndTrim(message("c", sentAt = 100L), 2, NOW)
 
         assertEquals(listOf("c", "b"), dao.idsByCompanyId(COMPANY))
     }
@@ -159,9 +159,9 @@ class InboxStoreInstrumentedTest {
     @Test
     fun retentionTrimsEachCompanySeparately() = runBlocking {
         val dao = dao
-        dao.insertAndTrim(message("a1", companyId = "A", sentAt = 100L), 1)
-        dao.insertAndTrim(message("b1", companyId = "B", sentAt = 100L), 1)
-        dao.insertAndTrim(message("a2", companyId = "A", sentAt = 200L), 1)
+        dao.insertAndTrim(message("a1", companyId = "A", sentAt = 100L), 1, NOW)
+        dao.insertAndTrim(message("b1", companyId = "B", sentAt = 100L), 1, NOW)
+        dao.insertAndTrim(message("a2", companyId = "A", sentAt = 200L), 1, NOW)
 
         assertEquals(listOf("a2"), dao.idsByCompanyId("A"))
         assertEquals(listOf("b1"), dao.idsByCompanyId("B"))
@@ -170,10 +170,10 @@ class InboxStoreInstrumentedTest {
     @Test
     fun aDuplicateDoesNotTrim() = runBlocking {
         val dao = dao
-        dao.insertAndTrim(message("a", sentAt = 100L), 5)
-        dao.insertAndTrim(message("b", sentAt = 200L), 5)
+        dao.insertAndTrim(message("a", sentAt = 100L), 5, NOW)
+        dao.insertAndTrim(message("b", sentAt = 200L), 5, NOW)
 
-        dao.insertAndTrim(message("b", sentAt = 200L), 1)
+        dao.insertAndTrim(message("b", sentAt = 200L), 1, NOW)
 
         assertEquals(listOf("b", "a"), dao.idsByCompanyId(COMPANY))
     }
@@ -181,8 +181,8 @@ class InboxStoreInstrumentedTest {
     @Test
     fun clearByCompanyIdLeavesOtherCompanies() = runBlocking {
         val dao = dao
-        dao.insertAndTrim(message("a1", companyId = "A"), LIMIT)
-        dao.insertAndTrim(message("b1", companyId = "B"), LIMIT)
+        dao.insertAndTrim(message("a1", companyId = "A"), LIMIT, NOW)
+        dao.insertAndTrim(message("b1", companyId = "B"), LIMIT, NOW)
 
         dao.deleteByCompanyId("A")
 
@@ -206,8 +206,8 @@ class InboxStoreInstrumentedTest {
     @Test
     fun clearAllRemovesEveryCompany() = runBlocking {
         val dao = dao
-        dao.insertAndTrim(message("a1", companyId = "A"), LIMIT)
-        dao.insertAndTrim(message("b1", companyId = "B"), LIMIT)
+        dao.insertAndTrim(message("a1", companyId = "A"), LIMIT, NOW)
+        dao.insertAndTrim(message("b1", companyId = "B"), LIMIT, NOW)
 
         dao.deleteAll()
 
@@ -1421,17 +1421,70 @@ class InboxStoreInstrumentedTest {
     }
 
     @Test
-    fun aPushStoredAlreadyExpiredIsCapturedAndThenPurged() = runBlocking {
+    fun aPushStoredAlreadyExpiredIsPurgedAsItIsCaptured() = runBlocking {
         val source = openClockedSource()
 
         assertEquals(
             InboxInsertResult.INSERTED,
             source.insert(message("late", sentAt = 500L).copy(expiresAt = 9_000L), LIMIT)
         )
-        assertEquals(1, dao.idsByCompanyId(COMPANY).size)
 
-        assertTrue(source.ids().isEmpty())
         assertTrue(dao.idsByCompanyId(COMPANY).isEmpty())
+        assertTrue(source.ids().isEmpty())
+    }
+
+    @Test
+    fun anExpiredMessageDoesNotPushALiveOneOutOfTheRetentionLimit() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("live", sentAt = 100L), 2)
+        source.insert(message("also-live", sentAt = 200L), 2)
+
+        source.insert(message("late", sentAt = 300L).copy(expiresAt = 9_000L), 2)
+
+        assertEquals(listOf("also-live", "live"), dao.idsByCompanyId(COMPANY))
+    }
+
+    @Test
+    fun anExpiredMessageCannotBeReadByIdOrChangedByIdBeforeItIsPurged() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("soon", sentAt = 500L).copy(expiresAt = 10_500L), LIMIT)
+        source.insert(message("live", sentAt = 400L), LIMIT)
+        clockMillis = 10_500L
+
+        assertNull(source.fetchMessage(COMPANY, "soon"))
+        assertFalse(source.updateState(COMPANY, "soon", InboxStateChange.MARK_READ, 1L))
+        assertEquals(
+            1,
+            source.updateStateForIds(
+                COMPANY,
+                InboxStateChange.MARK_READ,
+                listOf("soon", "live"),
+                1L
+            )
+        )
+        assertEquals(false, dao.get("soon")?.isRead)
+        assertEquals("live", source.fetchMessage(COMPANY, "live")?.id)
+    }
+
+    @Test
+    fun aScopedClearLeavesAnUnpurgedExpiredMessageOutOfTheCount() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("soon", sentAt = 500L).copy(expiresAt = 10_500L), LIMIT)
+        source.insert(message("live", sentAt = 400L), LIMIT)
+        clockMillis = 10_500L
+
+        assertEquals(1, source.clearByCompanyIdAndTypes(COMPANY, InboxTypeScope.ALL))
+        assertEquals(listOf("soon"), dao.idsByCompanyId(COMPANY))
+    }
+
+    @Test
+    fun aProfileResetRemovesExpiredMessagesToo() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("soon", sentAt = 500L).copy(expiresAt = 10_500L), LIMIT)
+        source.insert(message("live", sentAt = 400L), LIMIT)
+        clockMillis = 10_500L
+
+        assertEquals(2, source.clearByCompanyId(COMPANY))
     }
 
     @Test
@@ -1493,6 +1546,7 @@ class InboxStoreInstrumentedTest {
     private companion object {
         const val COMPANY = "company"
         const val LIMIT = 100
+        const val NOW = 10_000L
         const val CONCURRENT_INSERTS = 20
         const val EXPIRES_AT = 4_102_444_800_000L // 2100-01-01, so the purge never removes it
         const val UPDATED_AT = 5_000L

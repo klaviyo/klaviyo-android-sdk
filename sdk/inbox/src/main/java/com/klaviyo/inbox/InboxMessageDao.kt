@@ -32,14 +32,19 @@ internal abstract class InboxMessageDao {
     abstract suspend fun trim(companyId: String, limit: Int): Int
 
     /**
-     * Stores the message unless its ID is already present, then trims the company to [limit]
+     * Stores the message unless its ID is already present, removes every message that has expired
+     * at [now], then trims the company to [limit]. Removing the expired ones first means they never
+     * count against the limit, so a push that arrives already expired cannot push out a live message.
      *
      * @return True when the message was stored, false when it was a duplicate
      */
     @Transaction
-    open suspend fun insertAndTrim(message: InboxMessageEntity, limit: Int): Boolean {
+    open suspend fun insertAndTrim(message: InboxMessageEntity, limit: Int, now: Long): Boolean {
         val inserted = insert(message) != IGNORED_ROW_ID
-        if (inserted) trim(message.companyId, limit)
+        if (inserted) {
+            deleteExpired(now)
+            trim(message.companyId, limit)
+        }
         return inserted
     }
 
@@ -107,13 +112,15 @@ internal abstract class InboxMessageDao {
         SET isRead = :isRead, updatedAt = :updatedAt
         WHERE companyId = :companyId AND isRead != :isRead
             AND id IN (:ids)
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     protected abstract suspend fun setReadForIds(
         companyId: String,
         isRead: Boolean,
         ids: List<String>,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int
 
     /**
@@ -129,13 +136,15 @@ internal abstract class InboxMessageDao {
         SET isArchived = :isArchived, updatedAt = :updatedAt
         WHERE companyId = :companyId AND isArchived != :isArchived
             AND id IN (:ids)
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     protected abstract suspend fun setArchivedForIds(
         companyId: String,
         isArchived: Boolean,
         ids: List<String>,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int
 
     /**
@@ -162,13 +171,15 @@ internal abstract class InboxMessageDao {
         UPDATE ${InboxMessageEntity.TABLE_NAME}
         SET isRead = :isRead, updatedAt = :updatedAt
         WHERE companyId = :companyId AND id = :id AND isRead != :isRead
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     protected abstract suspend fun setRead(
         companyId: String,
         id: String,
         isRead: Boolean,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int
 
     @Query(
@@ -177,20 +188,22 @@ internal abstract class InboxMessageDao {
         SET isArchived = :isArchived, updatedAt = :updatedAt
         WHERE companyId = :companyId AND id = :id
             AND isArchived != :isArchived
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     protected abstract suspend fun setArchived(
         companyId: String,
         id: String,
         isArchived: Boolean,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int
 
     /**
      * Sets the company's messages that match [matchRead] and [matchArchived] to [isRead], stamping
      * [updatedAt] on the ones that change. A null [matchRead] or [matchArchived] matches either
      * state. A message already at [isRead] is not matched, so it keeps its timestamp. The type
-     * arguments are described on [TYPE_PREDICATE].
+     * arguments are described on [TYPE_PREDICATE]. A message that has expired at [now] is left alone.
      *
      * @return How many messages changed
      */
@@ -202,6 +215,7 @@ internal abstract class InboxMessageDao {
             AND (:matchRead IS NULL OR isRead = :matchRead)
             AND (:matchArchived IS NULL OR isArchived = :matchArchived)
             AND ($TYPE_PREDICATE)
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     abstract suspend fun setReadWhere(
@@ -211,14 +225,16 @@ internal abstract class InboxMessageDao {
         matchArchived: Boolean?,
         types: List<String>,
         includeUnknown: Boolean,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int
 
     /**
      * Sets the company's messages that match [matchRead] and [matchArchived] to [isArchived],
      * stamping [updatedAt] on the ones that change. A null [matchRead] or [matchArchived] matches
      * either state. A message already at [isArchived] is not matched, so it keeps its timestamp.
-     * The type arguments are described on [TYPE_PREDICATE].
+     * The type arguments are described on [TYPE_PREDICATE]. A message that has expired at [now] is
+     * left alone.
      *
      * @return How many messages changed
      */
@@ -230,6 +246,7 @@ internal abstract class InboxMessageDao {
             AND (:matchRead IS NULL OR isRead = :matchRead)
             AND (:matchArchived IS NULL OR isArchived = :matchArchived)
             AND ($TYPE_PREDICATE)
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     abstract suspend fun setArchivedWhere(
@@ -239,21 +256,24 @@ internal abstract class InboxMessageDao {
         matchArchived: Boolean?,
         types: List<String>,
         includeUnknown: Boolean,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int
 
     @Query(
         """
         SELECT COUNT(*) FROM ${InboxMessageEntity.TABLE_NAME}
-        WHERE companyId = :companyId AND id = :id
+        WHERE companyId = :companyId AND id = :id AND ($UNEXPIRED_PREDICATE)
         """
     )
-    protected abstract suspend fun count(companyId: String, id: String): Int
+    protected abstract suspend fun count(companyId: String, id: String, now: Long): Int
 
     /**
      * Applies [change] to the company's message, stamping
      * [InboxMessageEntity.updatedAt] only when the change alters it, so a repeat of the same
      * change leaves the row and its timestamp alone.
+     *
+     * A message that has expired at [now] counts as absent.
      *
      * @return Whether the change altered the message, left it as it was, or the company has no
      *  such message
@@ -263,17 +283,18 @@ internal abstract class InboxMessageDao {
         companyId: String,
         id: String,
         change: InboxStateChange,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): InboxStateUpdate {
         val altered = when (change) {
-            InboxStateChange.MARK_READ -> setRead(companyId, id, true, updatedAt)
-            InboxStateChange.MARK_UNREAD -> setRead(companyId, id, false, updatedAt)
-            InboxStateChange.ARCHIVE -> setArchived(companyId, id, true, updatedAt)
-            InboxStateChange.UNARCHIVE -> setArchived(companyId, id, false, updatedAt)
+            InboxStateChange.MARK_READ -> setRead(companyId, id, true, updatedAt, now)
+            InboxStateChange.MARK_UNREAD -> setRead(companyId, id, false, updatedAt, now)
+            InboxStateChange.ARCHIVE -> setArchived(companyId, id, true, updatedAt, now)
+            InboxStateChange.UNARCHIVE -> setArchived(companyId, id, false, updatedAt, now)
         }
         return when {
             altered > 0 -> InboxStateUpdate.ALTERED
-            count(companyId, id) > 0 -> InboxStateUpdate.UNCHANGED
+            count(companyId, id, now) > 0 -> InboxStateUpdate.UNCHANGED
             else -> InboxStateUpdate.NOT_FOUND
         }
     }
@@ -290,48 +311,29 @@ internal abstract class InboxMessageDao {
         matchRead: Boolean?,
         matchArchived: Boolean?,
         scope: InboxTypeScope,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int = with(scope) {
         when (change) {
             InboxStateChange.MARK_READ ->
                 setReadWhere(
-                    companyId,
-                    true,
-                    matchRead,
-                    matchArchived,
-                    named,
-                    includeUnknown,
-                    updatedAt
+                    companyId, true, matchRead, matchArchived,
+                    matchesAll, named, includeUnknown, known, updatedAt, now
                 )
             InboxStateChange.MARK_UNREAD ->
                 setReadWhere(
-                    companyId,
-                    false,
-                    matchRead,
-                    matchArchived,
-                    named,
-                    includeUnknown,
-                    updatedAt
+                    companyId, false, matchRead, matchArchived,
+                    matchesAll, named, includeUnknown, known, updatedAt, now
                 )
             InboxStateChange.ARCHIVE ->
                 setArchivedWhere(
-                    companyId,
-                    true,
-                    matchRead,
-                    matchArchived,
-                    named,
-                    includeUnknown,
-                    updatedAt
+                    companyId, true, matchRead, matchArchived,
+                    matchesAll, named, includeUnknown, known, updatedAt, now
                 )
             InboxStateChange.UNARCHIVE ->
                 setArchivedWhere(
-                    companyId,
-                    false,
-                    matchRead,
-                    matchArchived,
-                    named,
-                    includeUnknown,
-                    updatedAt
+                    companyId, false, matchRead, matchArchived,
+                    matchesAll, named, includeUnknown, known, updatedAt, now
                 )
         }
     }
@@ -349,13 +351,14 @@ internal abstract class InboxMessageDao {
         companyId: String,
         change: InboxStateChange,
         ids: List<String>,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int = ids.distinct().chunked(MAX_IDS_PER_STATEMENT).sumOf { ids ->
         when (change) {
-            InboxStateChange.MARK_READ -> setReadForIds(companyId, true, ids, updatedAt)
-            InboxStateChange.MARK_UNREAD -> setReadForIds(companyId, false, ids, updatedAt)
-            InboxStateChange.ARCHIVE -> setArchivedForIds(companyId, true, ids, updatedAt)
-            InboxStateChange.UNARCHIVE -> setArchivedForIds(companyId, false, ids, updatedAt)
+            InboxStateChange.MARK_READ -> setReadForIds(companyId, true, ids, updatedAt, now)
+            InboxStateChange.MARK_UNREAD -> setReadForIds(companyId, false, ids, updatedAt, now)
+            InboxStateChange.ARCHIVE -> setArchivedForIds(companyId, true, ids, updatedAt, now)
+            InboxStateChange.UNARCHIVE -> setArchivedForIds(companyId, false, ids, updatedAt, now)
         }
     }
 
@@ -380,21 +383,23 @@ internal abstract class InboxMessageDao {
     abstract suspend fun deleteByCompanyId(companyId: String): Int
 
     /**
-     * Removes the company's messages of the given types. The type arguments are described on
-     * [TYPE_PREDICATE].
+     * Removes the company's messages of the given types that have not expired at [now]. The type
+     * arguments are described on [TYPE_PREDICATE]. A message that has expired is left for the purge,
+     * so it is not part of the count.
      *
      * @return How many messages were removed
      */
     @Query(
         """
         DELETE FROM ${InboxMessageEntity.TABLE_NAME}
-        WHERE companyId = :companyId AND ($TYPE_PREDICATE)
+        WHERE companyId = :companyId AND ($TYPE_PREDICATE) AND ($UNEXPIRED_PREDICATE)
         """
     )
     abstract suspend fun deleteByCompanyIdAndTypes(
         companyId: String,
         types: List<String>,
-        includeUnknown: Boolean
+        includeUnknown: Boolean,
+        now: Long
     ): Int
 
     @Query("DELETE FROM ${InboxMessageEntity.TABLE_NAME}")
@@ -404,22 +409,16 @@ internal abstract class InboxMessageDao {
         const val IGNORED_ROW_ID = -1L
 
         /**
-         * The type strings the SDK has a case for, as SQL, for the rows that `includeUnknown`
-         * matches by exclusion. Keep it equal to [InboxTypeScope.KNOWN_TYPES].
-         */
-        const val KNOWN_TYPES_SQL = "'${InboxMessageEntity.TYPE_PUSH}'"
-
-        /**
-         * Matches a row of the types a call asks for: its `type` is one of `types`, or
-         * `includeUnknown` is set and its `type` is not one the SDK knows. A scope that names every
-         * known type and sets `includeUnknown` matches every row. SQLite accepts an empty list in
-         * `IN ()`, which matches nothing, so an empty scope matches no row.
-         */
-        /**
          * Matches a row that has not expired at `:now`. A null `expiresAt` never expires.
          */
         const val UNEXPIRED_PREDICATE = """expiresAt IS NULL OR expiresAt > :now"""
 
+        /**
+         * Matches a row of the types a call asks for. [matchAllTypes] matches every row. Otherwise
+         * a row matches when its `type` is one of `types`, or when `includeUnknown` is set and its
+         * `type` is not one of `knownTypes`. SQLite accepts an empty list in `IN ()`, which
+         * matches nothing, so an empty scope matches no row.
+         */
         const val TYPE_PREDICATE = """
             type IN (:types)
             OR (:includeUnknown = 1 AND type NOT IN ($KNOWN_TYPES_SQL))

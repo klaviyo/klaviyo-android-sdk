@@ -3,6 +3,7 @@ package com.klaviyo.inbox
 import android.content.Context
 import androidx.room.Room
 import com.klaviyo.core.Registry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -14,9 +15,12 @@ import kotlinx.coroutines.withContext
  *
  * Reads never create the database: until a push has been captured they behave as an empty store.
  *
- * Expired messages are deleted when the database is first opened and before a page, an unread count
- * or a bulk state change, and the page and count queries also leave out a message that expires
- * between those deletes. A message expires when its `expiresAt` is at or before the current time.
+ * Expired messages are deleted when the database is first opened, when a push is captured, and
+ * before a page, an unread count or a bulk state change. Every read and change other than a reset
+ * also leaves out a message that expires between those deletes, so an expired message is never
+ * returned, counted or changed. A message expires when its `expiresAt` is at or before the current
+ * time. A reset removes the profile's messages whether or not they have expired. A purge that
+ * fails is logged and the call goes on, since the queries leave out expired messages anyway.
  *
  * @param contextProvider Supplies the context used to locate the database file. Called on first
  *  use, so a context that doesn't exist yet doesn't fail construction.
@@ -67,7 +71,13 @@ internal class RoomInboxDataSource(
      * Deletes the messages that have expired, and emits [changes] when it removed any
      */
     private suspend fun purgeExpired(dao: InboxMessageDao) {
-        if (dao.deleteExpired(now()) > 0) changeSignal.tryEmit(Unit)
+        try {
+            if (dao.deleteExpired(now()) > 0) changeSignal.tryEmit(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Registry.log.warning("Mobile Inbox could not remove expired messages", e)
+        }
     }
 
     /**
@@ -78,7 +88,7 @@ internal class RoomInboxDataSource(
         withContext(Registry.dispatcher) { appContext.getDatabasePath(databaseName).exists() }
 
     override suspend fun insert(message: InboxMessageEntity, retentionLimit: Int): InboxInsertResult =
-        if (dao().insertAndTrim(message, retentionLimit)) {
+        if (dao().insertAndTrim(message, retentionLimit, now())) {
             changeSignal.tryEmit(Unit)
             InboxInsertResult.INSERTED
         } else {
@@ -106,7 +116,11 @@ internal class RoomInboxDataSource(
     }
 
     override suspend fun fetchMessage(companyId: String, messageId: String): InboxMessageEntity? =
-        if (storeExists()) dao().get(messageId)?.takeIf { it.companyId == companyId } else null
+        if (storeExists()) {
+            dao().get(messageId)?.takeIf { it.companyId == companyId && !it.hasExpiredAt(now()) }
+        } else {
+            null
+        }
 
     override suspend fun countUnread(companyId: String, types: InboxTypeScope): Int =
         if (storeExists()) {
@@ -128,7 +142,7 @@ internal class RoomInboxDataSource(
         updatedAt: Long
     ): Boolean {
         if (!storeExists()) return false
-        return when (dao().updateState(companyId, messageId, change, updatedAt)) {
+        return when (dao().updateState(companyId, messageId, change, updatedAt, now())) {
             InboxStateUpdate.ALTERED -> true.also { changeSignal.tryEmit(Unit) }
             InboxStateUpdate.UNCHANGED -> true
             InboxStateUpdate.NOT_FOUND -> false
@@ -145,7 +159,7 @@ internal class RoomInboxDataSource(
     ): Int {
         if (!storeExists()) return 0
         val dao = dao().also { purgeExpired(it) }
-        return dao.updateStateWhere(companyId, change, isRead, isArchived, types, updatedAt)
+        return dao.updateStateWhere(companyId, change, isRead, isArchived, types, updatedAt, now())
             .also { if (it > 0) changeSignal.tryEmit(Unit) }
     }
 
@@ -156,7 +170,7 @@ internal class RoomInboxDataSource(
         updatedAt: Long
     ): Int {
         if (messageIds.isEmpty() || !storeExists()) return 0
-        return dao().updateStateForIds(companyId, change, messageIds, updatedAt)
+        return dao().updateStateForIds(companyId, change, messageIds, updatedAt, now())
             .also { if (it > 0) changeSignal.tryEmit(Unit) }
     }
 
@@ -170,7 +184,8 @@ internal class RoomInboxDataSource(
         val removed = dao().deleteByCompanyIdAndTypes(
             companyId,
             types.named,
-            types.includeUnknown
+            types.includeUnknown,
+            now()
         )
         if (removed > 0) changeSignal.tryEmit(Unit)
         return removed
