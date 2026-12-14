@@ -58,8 +58,6 @@ jobs:
         with:
           client-id: ${{ env.MAGE_APP_CLIENT_ID }}
           private-key: ${{ secrets.MAGE_APP_PRIVATE_KEY }}
-          owner: klaviyo
-          repositories: ${{ github.event.repository.name }}
           permission-contents: write
 
       - name: Checkout documentation branch
@@ -216,6 +214,7 @@ jobs:
             {
               jdk: "Set up JDK 17",
               checkout: "Checkout code",
+              "app-token": "Create klaviyo-mage token",
               docs_checkout: "Checkout documentation branch",
               gitconfig: "Git config",
               seed: "Copy published docs into build",

@@ -257,6 +257,7 @@ jobs:
               checkout: "Checkout repository",
               version: "Determine Version Info",
               version_check: "Check release tag matches strings.xml version",
+              "app-token": "Create klaviyo-mage token",
               jitpack: "Build Artifacts on JitPack"
             } as $names
             | ([to_entries[] | select(.value.conclusion == "failure" or .value.conclusion == "cancelled")][0].key) as $key
