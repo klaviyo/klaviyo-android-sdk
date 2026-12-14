@@ -8,10 +8,10 @@ import com.klaviyo.core.Registry
 import com.klaviyo.forms.FormLifecycleEvent.FormCtaClicked
 import com.klaviyo.forms.FormLifecycleEvent.FormDismissed
 import com.klaviyo.forms.FormLifecycleEvent.FormShown
-import com.klaviyo.forms.FormLifecycleEvent.FormWillDisplay
 import com.klaviyo.forms.InAppFormsConfig
 import com.klaviyo.forms.registerForInAppForms
 import com.klaviyo.forms.registerFormLifecycleHandler
+import com.klaviyo.forms.registerFormWillDisplayHandler
 import com.klaviyo.location.registerGeofencing
 import kotlin.time.Duration.Companion.seconds
 
@@ -30,6 +30,12 @@ class SampleApplication : Application() {
         val klaviyoPublicKey = validatePublicKey(BuildConfig.KLAVIYO_PUBLIC_KEY)
 
         Klaviyo.initialize(klaviyoPublicKey, applicationContext)
+            .registerFormWillDisplayHandler { form ->
+                Registry.log.debug(
+                    "Form Lifecycle: ${form.formName} (${form.formId}) Will Display (${form.formType})"
+                )
+                form.formId != "FORM_ID_TO_BLOCK"
+            }
             .registerForInAppForms(
                 InAppFormsConfig(
                     loadTimeout = 30.seconds,
@@ -50,19 +56,8 @@ class SampleApplication : Application() {
             }
             .registerFormLifecycleHandler { event ->
                 // OPTIONAL SETUP NOTE: Register a callback to receive form lifecycle events
-                // Track form interactions and accept or reject forms before display
+                // This allows you to track when forms are shown, dismissed, or when CTAs are clicked
                 when (event) {
-                    is FormWillDisplay -> {
-                        Registry.log.debug(
-                            "Form Lifecycle: ${event.formName} (${event.formId}) Will Display (${event.formType})"
-                        )
-                        // To block a form, uncomment this example and set your form ID:
-                        // if (event.formId == "FORM_ID_TO_BLOCK") {
-                        //     event.reject()
-                        //     return@registerFormLifecycleHandler
-                        // }
-                        event.accept()
-                    }
                     is FormShown -> {
                         Registry.log.debug(
                             "Form Lifecycle: ${event.formName} (${event.formId}) Shown"

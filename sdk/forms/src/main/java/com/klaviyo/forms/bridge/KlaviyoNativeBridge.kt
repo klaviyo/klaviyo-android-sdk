@@ -13,10 +13,14 @@ import com.klaviyo.analytics.networking.ApiClient
 import com.klaviyo.core.Registry
 import com.klaviyo.core.auth.AuthTokenManager
 import com.klaviyo.core.config.Clock
+import com.klaviyo.core.utils.AdvancedAPI
 import com.klaviyo.core.utils.hasAllowedOpenUrlScheme
 import com.klaviyo.core.utils.startActivityIfResolved
+import com.klaviyo.forms.FormDisplayGate
+import com.klaviyo.forms.FormDisplayReply
 import com.klaviyo.forms.FormLifecycleEvent
 import com.klaviyo.forms.FormLifecycleHandler
+import com.klaviyo.forms.FormWillDisplay
 import com.klaviyo.forms.bridge.NativeBridgeMessage.Abort
 import com.klaviyo.forms.bridge.NativeBridgeMessage.FormDisappeared
 import com.klaviyo.forms.bridge.NativeBridgeMessage.FormWillAppear
@@ -31,7 +35,6 @@ import com.klaviyo.forms.bridge.NativeBridgeMessage.TrackProfileEvent
 import com.klaviyo.forms.presentation.PresentationManager
 import com.klaviyo.forms.preview.FormsPreviewTokenStore
 import com.klaviyo.forms.webview.WebViewClient
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * An instance of this class is injected into a [com.klaviyo.forms.webview.KlaviyoWebView] as a global property
@@ -216,18 +219,7 @@ internal class KlaviyoNativeBridge : NativeBridge {
         )
     }
 
-    /**
-     * Handle a [FormWillOpenQuery] by consulting the registered [FormLifecycleHandler].
-     *
-     * If a lifecycle handler is registered, we deliver a [FormLifecycleEvent.FormWillDisplay]
-     * event with accept/reject callbacks. The handler must call one of them to signal its
-     * decision. Only the first call takes effect (guarded by [AtomicBoolean]).
-     *
-     * A three-second decision deadline is scheduled. If neither accept nor reject
-     * is called within [FORM_GATING_TIMEOUT_MS], the form is allowed (fail-open).
-     *
-     * If no handler is registered, the form is allowed (fail-open).
-     */
+    @OptIn(AdvancedAPI::class)
     private fun queryFormDisplay(message: FormWillOpenQuery) {
         val formId = message.formId
         val originatingWebView = Registry.getOrNull<WebViewClient>()?.getWebView() ?: return
@@ -236,67 +228,79 @@ internal class KlaviyoNativeBridge : NativeBridge {
             Registry.log.warning("formWillOpenQuery received with empty formId")
         }
 
-        val handler = Registry.getOrNull<FormLifecycleHandler>()
-
-        if (handler == null) {
-            Registry.get<JsBridge>().formWillOpenContinuation(formId, true)
-            return
-        }
-
-        val responded = AtomicBoolean(false)
-        lateinit var timeoutCancellable: Clock.Cancellable
-
         fun sendContinuation(allowed: Boolean) {
-            timeoutCancellable.cancel()
-            Registry.threadHelper.runOnUiThread {
-                if (Registry.getOrNull<WebViewClient>()?.getWebView() === originatingWebView) {
-                    Registry.get<JsBridge>().formWillOpenContinuation(formId, allowed)
-                }
-            }
-        }
-
-        val event = FormLifecycleEvent.FormWillDisplay(
-            formId = formId,
-            formName = message.formName,
-            formType = message.formType,
-            accept = {
-                if (responded.compareAndSet(false, true)) {
-                    sendContinuation(true)
-                }
-            },
-            reject = {
-                if (responded.compareAndSet(false, true)) {
-                    sendContinuation(false)
-                }
-            }
-        )
-
-        // Schedule a timeout that fail-opens if the handler doesn't respond
-        timeoutCancellable = Registry.clock.schedule(FORM_GATING_TIMEOUT_MS) {
-            if (responded.compareAndSet(false, true)) {
-                Registry.log.warning(
-                    "Form gating timeout expired for formId=$formId; allowing form (fail-open)"
-                )
-                sendContinuation(true)
+            if (Registry.getOrNull<WebViewClient>()?.getWebView() === originatingWebView) {
+                Registry.get<JsBridge>().formWillOpenContinuation(formId, allowed)
             }
         }
 
         Registry.threadHelper.runOnUiThread {
-            try {
-                handler.onFormLifecycleEvent(event)
-            } catch (e: Exception) {
-                Registry.log.error("Form lifecycle callback threw an exception", e)
-                // Fail-open: allow the form if the handler threw
-                if (responded.compareAndSet(false, true)) {
-                    sendContinuation(true)
+            if (Registry.getOrNull<WebViewClient>()?.getWebView() !== originatingWebView) return@runOnUiThread
+
+            val form = FormWillDisplay(formId, message.formName, message.formType)
+            when (val gate = Registry.getOrNull<FormDisplayGate>()) {
+                null -> sendContinuation(true)
+                is FormDisplayGate.Synchronous -> {
+                    val allowed = try {
+                        gate.handler.shouldDisplay(form)
+                    } catch (e: Exception) {
+                        Registry.log.error("Form display handler threw an exception", e)
+                        true
+                    }
+                    sendContinuation(allowed)
                 }
+                is FormDisplayGate.Bridge -> {
+                    val reply = BridgeDisplayReply(formId, ::sendContinuation)
+                    try {
+                        gate.handler(form, reply)
+                    } catch (e: Exception) {
+                        Registry.log.error("Form display bridge handler threw an exception", e)
+                        reply.resolve(true)
+                    }
+                }
+            }
+        }
+    }
+
+    @OptIn(AdvancedAPI::class)
+    private class BridgeDisplayReply(
+        private val formId: String,
+        private val onDecision: (Boolean) -> Unit
+    ) : FormDisplayReply {
+        private var finished = false
+        private val finishHandlers = mutableListOf<() -> Unit>()
+        private val timeout: Clock.Cancellable = Registry.clock.schedule(FORM_GATING_TIMEOUT_MS) {
+            finish(allowed = true, timedOut = true)
+        }
+
+        override fun resolve(allowed: Boolean) = finish(allowed, timedOut = false)
+
+        override fun onFinished(handler: () -> Unit) = Registry.threadHelper.runOnUiThread {
+            if (finished) handler() else finishHandlers.add(handler)
+        }
+
+        private fun finish(allowed: Boolean, timedOut: Boolean) = Registry.threadHelper.runOnUiThread {
+            if (finished) return@runOnUiThread
+            finished = true
+            timeout.cancel()
+            if (timedOut) {
+                Registry.log.warning(
+                    "Form gating timeout expired for formId=$formId; allowing form (fail-open)"
+                )
+            }
+            try {
+                onDecision(allowed)
+            } finally {
+                val handlers = finishHandlers.toList()
+                finishHandlers.clear()
+                handlers.forEach { it() }
             }
         }
     }
 
     companion object {
         /**
-         * Timeout in milliseconds for the host app to respond to a formWillDisplay event.
+         * Timeout in milliseconds for a hybrid bridge to answer a display query.
          * After this duration, the form is allowed to display (fail-open).
          * Onsite's four-second fallback includes time for bridge delivery.
          */

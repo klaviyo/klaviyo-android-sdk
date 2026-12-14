@@ -153,6 +153,12 @@ public class InAppFormsJavaApiTest extends BaseTest {
     }
 
     @Test
+    public void testRegisterSynchronousDisplayHandlerFromJava() {
+        KlaviyoForms.registerFormWillDisplayHandler(form -> !"BLOCKED".equals(form.getFormId()));
+        KlaviyoForms.unregisterFormWillDisplayHandler();
+    }
+
+    @Test
     public void testFormCtaClickedAccessibleFromJava() {
         // Confirms the CTA lifecycle case and its getters (including the Uri-typed
         // deepLinkUrl, which also carries external browser URLs) are reachable from
