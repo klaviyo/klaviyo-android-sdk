@@ -2086,6 +2086,8 @@ class KlaviyoNotificationTest : BaseTest() {
             verify(exactly = 0) {
                 intentSlot.captured.putExtra(Constants.CAROUSEL_CARD_LINK_EXTRA, any<String>())
             }
+            // ...and is marked linkless so the payload's own url can't be read as its destination.
+            verify { intentSlot.captured.putExtra(Constants.CAROUSEL_CARD_NO_LINK_EXTRA, "true") }
         } finally {
             withoutCarouselPush()
         }
@@ -2123,6 +2125,9 @@ class KlaviyoNotificationTest : BaseTest() {
                     Constants.CAROUSEL_CARD_LINK_EXTRA,
                     "klaviyotest://product/7"
                 )
+            }
+            verify(exactly = 0) {
+                intentSlot.captured.putExtra(Constants.CAROUSEL_CARD_NO_LINK_EXTRA, any<String>())
             }
         } finally {
             withoutCarouselPush()

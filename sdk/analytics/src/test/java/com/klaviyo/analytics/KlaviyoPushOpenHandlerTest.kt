@@ -651,6 +651,19 @@ internal class KlaviyoPushOpenHandlerTest : BaseTest() {
     }
 
     @Test
+    fun `getKlaviyoDeepLink returns null for an open app card despite a notification url`() {
+        // The payload url stays on the intent for analytics, but an Open App card leads nowhere.
+        every { Uri.parse("klaviyotest://fallback") } returns mockk()
+        val extras = mapOf(
+            "com.klaviyo._k" to requireNotNull(stubIntentExtras["com.klaviyo._k"]),
+            "com.klaviyo.url" to "klaviyotest://fallback",
+            Constants.CAROUSEL_CARD_NO_LINK_EXTRA to "true"
+        )
+
+        assertEquals(null, Klaviyo.getKlaviyoDeepLink(mockIntent(extras)))
+    }
+
+    @Test
     fun `getKlaviyoDeepLink ignores a blank payload url`() {
         // toUri() happily returns a non-null, useless Uri for whitespace, so an empty check alone
         // would hand the host a link to navigate to.

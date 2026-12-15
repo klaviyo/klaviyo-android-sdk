@@ -130,6 +130,15 @@ object Constants {
     const val CAROUSEL_CARD_LINK_EXTRA = INTERNAL_PREFIX + "carousel_card_link"
 
     /**
+     * Intent extra marking a carousel card tap whose card has no deep link (an Open App card).
+     * The payload's notification-level `url` still rides the intent for analytics, but it is not
+     * where this tap leads, so `Klaviyo.getKlaviyoDeepLink` returns null instead of falling back
+     * to it. Uses [INTERNAL_PREFIX] to stay out of analytics event properties. Absent on standard
+     * push taps and on carousel cards that deep link.
+     */
+    const val CAROUSEL_CARD_NO_LINK_EXTRA = INTERNAL_PREFIX + "carousel_card_no_link"
+
+    /**
      * Manifest `<meta-data>` key a host app sets to opt into automatic push open tracking.
      *
      * Lives in core (not push-fcm) because telemetry's push token request must read it, and core
