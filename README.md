@@ -1348,8 +1348,8 @@ A message with an `expires_at` time is removed once that time passes, and is nev
 ### Fetching Messages
 `Klaviyo.mobileInbox.fetchPage` returns one page of messages, newest first. By default a page holds unarchived
 messages, read or unread. Use `InboxQuery` to set the page size (1-100, default 20) or filter by read and
-archived state, and pass `nextCursor` from one page into the next query to keep paging. Keep the same `read` and
-`archive` filters on every page of a walk: a cursor used with different filters throws `InboxException.InvalidCursor`.
+archived state, and pass `nextCursor` from one page into the next query to keep paging. Keep the same `read`, `archive`
+and `types` filters on every page of a walk: a cursor used with different filters throws `InboxException.InvalidCursor`.
 Kotlin calls are `suspend` functions that are safe to call from the main thread, and failures throw
 `InboxException`. `fetchUnreadCount` returns the count of unread, unarchived messages, which is what an inbox badge might show.
 
@@ -1376,6 +1376,7 @@ shows only push messages can pass `setOf(InboxMessageType.PUSH)` so the page, th
    // An app that only shows push messages passes the type everywhere it reads or clears
    val push = setOf(InboxMessageType.PUSH)
    val pushPage = inbox.fetchPage(InboxQuery(types = push))
+   val nextPushPage = pushPage.nextCursor?.let { inbox.fetchPage(InboxQuery(cursor = it, types = push)) }
    val pushUnread = inbox.fetchUnreadCount(push)
    ```
 </details>
