@@ -1467,6 +1467,46 @@ class InboxStoreInstrumentedTest {
     }
 
     @Test
+    fun aBulkChangeByIdsPurgesAnExpiredMessageAndSignalsIt() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("soon", sentAt = 500L).copy(expiresAt = 10_500L), LIMIT)
+        source.insert(message("live", sentAt = 400L), LIMIT)
+        clockMillis = 10_500L
+
+        assertEquals(
+            1,
+            source.emissionsDuring {
+                assertEquals(
+                    0,
+                    source.updateStateForIds(
+                        COMPANY,
+                        InboxStateChange.MARK_READ,
+                        listOf("soon"),
+                        1L
+                    )
+                )
+            }
+        )
+        assertEquals(listOf("live"), dao.idsByCompanyId(COMPANY))
+    }
+
+    @Test
+    fun aChangeByIdPurgesAnExpiredMessageAndSignalsIt() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("soon", sentAt = 500L).copy(expiresAt = 10_500L), LIMIT)
+        source.insert(message("live", sentAt = 400L), LIMIT)
+        clockMillis = 10_500L
+
+        assertEquals(
+            1,
+            source.emissionsDuring {
+                assertFalse(source.updateState(COMPANY, "soon", InboxStateChange.MARK_READ, 1L))
+            }
+        )
+        assertEquals(listOf("live"), dao.idsByCompanyId(COMPANY))
+    }
+
+    @Test
     fun aScopedClearLeavesAnUnpurgedExpiredMessageOutOfTheCount() = runBlocking {
         val source = openClockedSource()
         source.insert(message("soon", sentAt = 500L).copy(expiresAt = 10_500L), LIMIT)
