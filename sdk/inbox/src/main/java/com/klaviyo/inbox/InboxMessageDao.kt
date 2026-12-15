@@ -34,31 +34,34 @@ internal abstract class InboxMessageDao {
     abstract suspend fun trim(companyId: String, limit: Int): Int
 
     /**
-     * Stores the message unless its ID is already present, removes every message that has expired
-     * at [now], then trims the company to [limit]. Removing the expired ones first means they never
-     * count against the limit, so a push that arrives already expired cannot push out a live message.
-     * A removal that fails is logged and the message is still stored and trimmed, since the queries
-     * leave out expired messages anyway.
+     * Stores the message unless its ID is already present, then removes every message that has
+     * expired at [now] and trims the company to [limit]. Removing the expired ones first means they
+     * never count against the limit, so a push that arrives already expired cannot push out a live
+     * message.
+     *
+     * The insert commits on its own, before the removal and the trim, so a failure of either
+     * cannot lose the capture: SQLite rolls back a whole transaction for some failures, such as a
+     * full disk. The failure is logged. The queries leave out expired messages anyway, and the
+     * next capture trims again.
      *
      * @return True when the message was stored, false when it was a duplicate
      */
-    @Transaction
     open suspend fun insertAndTrim(message: InboxMessageEntity, limit: Int, now: Long): Boolean {
         val inserted = insert(message) != IGNORED_ROW_ID
         if (inserted) {
-            purgeExpiredBestEffort(now)
-            trim(message.companyId, limit)
+            bestEffort("remove expired messages") { deleteExpired(now) }
+            bestEffort("trim the inbox") { trim(message.companyId, limit) }
         }
         return inserted
     }
 
-    private suspend fun purgeExpiredBestEffort(now: Long) {
+    private suspend fun bestEffort(action: String, block: suspend () -> Unit) {
         try {
-            deleteExpired(now)
+            block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Registry.log.warning("Mobile Inbox could not remove expired messages", e)
+            Registry.log.warning("Mobile Inbox could not $action", e)
         }
     }
 

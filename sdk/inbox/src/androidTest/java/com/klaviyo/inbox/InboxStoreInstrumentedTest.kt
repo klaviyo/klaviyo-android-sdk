@@ -1583,6 +1583,27 @@ class InboxStoreInstrumentedTest {
         assertTrue(dao.idsByCompanyId("B").isEmpty())
     }
 
+    @Test
+    fun aPurgeThatRollsBackTheTransactionDoesNotLoseTheCapture() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("boom", sentAt = 100L).copy(expiresAt = 10_500L), LIMIT)
+        // SQLite rolls the whole transaction back for some failures, such as a full disk
+        openDatabase().openHelper.writableDatabase.execSQL(
+            """
+            CREATE TRIGGER fail_purge BEFORE DELETE ON ${InboxMessageEntity.TABLE_NAME}
+            WHEN OLD.id = 'boom' BEGIN SELECT RAISE(ROLLBACK, 'purge failed'); END
+            """
+        )
+        clockMillis = 10_500L
+
+        assertEquals(
+            InboxInsertResult.INSERTED,
+            source.insert(message("captured", sentAt = 200L), LIMIT)
+        )
+
+        assertTrue(dao.idsByCompanyId(COMPANY).contains("captured"))
+    }
+
     private companion object {
         const val COMPANY = "company"
         const val LIMIT = 100
