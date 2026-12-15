@@ -1411,12 +1411,12 @@ class InboxStoreInstrumentedTest {
 
         // The query predicate alone leaves it out, without a purge having run
         val rows = dao.pageNewestFirst(
-            COMPANY, null, null, null, null, true, emptyList(), true, listOf("push"), 10_500L, 10
+            COMPANY, null, null, null, null, listOf("push"), true, 10_500L, 10
         )
         assertEquals(listOf("kept"), rows.map { it.id })
         assertEquals(
             1,
-            dao.countUnread(COMPANY, true, emptyList(), true, listOf("push"), 10_500L)
+            dao.countUnread(COMPANY, listOf("push"), true, 10_500L)
         )
     }
 

@@ -334,23 +334,47 @@ internal abstract class InboxMessageDao {
         when (change) {
             InboxStateChange.MARK_READ ->
                 setReadWhere(
-                    companyId, true, matchRead, matchArchived,
-                    matchesAll, named, includeUnknown, known, updatedAt, now
+                    companyId,
+                    true,
+                    matchRead,
+                    matchArchived,
+                    named,
+                    includeUnknown,
+                    updatedAt,
+                    now
                 )
             InboxStateChange.MARK_UNREAD ->
                 setReadWhere(
-                    companyId, false, matchRead, matchArchived,
-                    matchesAll, named, includeUnknown, known, updatedAt, now
+                    companyId,
+                    false,
+                    matchRead,
+                    matchArchived,
+                    named,
+                    includeUnknown,
+                    updatedAt,
+                    now
                 )
             InboxStateChange.ARCHIVE ->
                 setArchivedWhere(
-                    companyId, true, matchRead, matchArchived,
-                    matchesAll, named, includeUnknown, known, updatedAt, now
+                    companyId,
+                    true,
+                    matchRead,
+                    matchArchived,
+                    named,
+                    includeUnknown,
+                    updatedAt,
+                    now
                 )
             InboxStateChange.UNARCHIVE ->
                 setArchivedWhere(
-                    companyId, false, matchRead, matchArchived,
-                    matchesAll, named, includeUnknown, known, updatedAt, now
+                    companyId,
+                    false,
+                    matchRead,
+                    matchArchived,
+                    named,
+                    includeUnknown,
+                    updatedAt,
+                    now
                 )
         }
     }
@@ -431,10 +455,16 @@ internal abstract class InboxMessageDao {
         const val UNEXPIRED_PREDICATE = """expiresAt IS NULL OR expiresAt > :now"""
 
         /**
-         * Matches a row of the types a call asks for. [matchAllTypes] matches every row. Otherwise
-         * a row matches when its `type` is one of `types`, or when `includeUnknown` is set and its
-         * `type` is not one of `knownTypes`. SQLite accepts an empty list in `IN ()`, which
-         * matches nothing, so an empty scope matches no row.
+         * The type strings the SDK has a case for, as SQL, for the rows that `includeUnknown`
+         * matches by exclusion. Keep it equal to [InboxTypeScope.KNOWN_TYPES].
+         */
+        const val KNOWN_TYPES_SQL = "'${InboxMessageEntity.TYPE_PUSH}'"
+
+        /**
+         * Matches a row of the types a call asks for: its `type` is one of `types`, or
+         * `includeUnknown` is set and its `type` is not one the SDK knows. A scope that names every
+         * known type and sets `includeUnknown` matches every row. SQLite accepts an empty list in
+         * `IN ()`, which matches nothing, so an empty scope matches no row.
          */
         const val TYPE_PREDICATE = """
             type IN (:types)
