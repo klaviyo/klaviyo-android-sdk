@@ -2,6 +2,7 @@ package com.klaviyo.inbox
 
 import com.klaviyo.fixtures.BaseTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -144,6 +145,23 @@ internal class InboxMessageMapperTest : BaseTest() {
             emptyMap<String, String>(),
             inboxMessageEntity(attributionJson = "{not json").toInboxMessage().attribution
         )
+    }
+
+    @Test
+    fun `a message prints without its attribution values`() {
+        val message = inboxMessageEntity(attributionJson = """{"customer":"jane@example.com"}""")
+            .toInboxMessage()
+
+        assertEquals("jane@example.com", message.attribution["customer"])
+        assertFalse(message.toString().contains("jane@example.com"))
+    }
+
+    @Test
+    fun `unknown content prints without its raw payload`() {
+        val content = InboxContent.Unknown("coupon", """{"code":"SECRET20"}""")
+
+        assertEquals("""{"code":"SECRET20"}""", content.json)
+        assertEquals("Unknown(rawType=coupon)", content.toString())
     }
 
     @Test

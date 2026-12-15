@@ -54,7 +54,7 @@ sealed class InboxContent {
 
         override fun hashCode(): Int = Objects.hash(rawType, json)
 
-        override fun toString(): String = "Unknown(rawType=$rawType, json=$json)"
+        override fun toString(): String = "Unknown(rawType=$rawType)"
     }
 }
 

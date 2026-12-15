@@ -164,7 +164,7 @@ constructor(
     override fun toString(): String = "InboxMessage(id=$id, type=$type, content=$content, " +
         "title=$title, body=$body, thumbnailUrl=$thumbnailUrl, " +
         "defaultDestination=$defaultDestination, sentAt=$sentAt, delivery=$delivery, " +
-        "state=$state, attribution=$attribution, expiresAt=$expiresAt)"
+        "state=$state, expiresAt=$expiresAt)"
 }
 
 /**
