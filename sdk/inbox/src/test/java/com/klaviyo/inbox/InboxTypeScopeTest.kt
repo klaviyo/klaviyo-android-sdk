@@ -64,6 +64,12 @@ class InboxTypeScopeTest {
     }
 
     @Test
+    fun `the keys of the scopes that match every row and no row are named`() {
+        assertEquals("*", InboxTypeScope.of(null).key)
+        assertEquals("none", InboxTypeScope.of(emptySet()).key)
+    }
+
+    @Test
     fun `the key is the same whatever order the types came in`() {
         assertEquals(
             InboxTypeScope.of(linkedSetOf(InboxMessageType.PUSH, InboxMessageType.UNKNOWN)).key,

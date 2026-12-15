@@ -8,8 +8,8 @@ import org.json.JSONObject
  *
  * The token is versioned JSON holding the send time and ID of the last message on the page, the
  * company the page was read for, and the query's filters and types. A cursor only continues a read
- * for that company with those filters and types, because a position under one set of filters says nothing about where
- * another set resumes. The kind says which source the position is in, so a server position can
+ * for that company with those filters and types, because a position under one set of filters says
+ * nothing about where another set resumes. The kind says which source the position is in, so a server position can
  * share the type when messages are fetched from the server.
  */
 internal object InboxCursorCodec {

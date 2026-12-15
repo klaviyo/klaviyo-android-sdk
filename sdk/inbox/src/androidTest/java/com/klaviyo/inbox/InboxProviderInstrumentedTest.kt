@@ -252,7 +252,7 @@ class InboxProviderInstrumentedTest {
         assertTrue("callback was not on the main thread", onMainThread)
         val success = result as? InboxResult.Success<Int>
         assertEquals(3, success?.value)
-        assertEquals(3, runBlocking { dataSource.countUnread(OTHER_COMPANY) })
+        assertEquals(3, runBlocking { dataSource.countUnread(OTHER_COMPANY, InboxTypeScope.ALL) })
     }
 
     private companion object {

@@ -50,8 +50,7 @@ internal interface InboxRepository {
 
     /**
      * Apply [change] to every one of the current company's messages that matches [filter], types
-     * included. Zero
-     * before the SDK is initialized.
+     * included. Zero before the SDK is initialized.
      *
      * @return How many messages changed
      * @throws InboxException when the store fails
@@ -77,8 +76,8 @@ internal interface InboxRepository {
     suspend fun clearCurrentCompany(types: Set<InboxMessageType>? = null): Int
 
     /**
-     * Remove every stored message captured under [companyId], whatever its type. Best-effort: a store failure is
-     * logged and does not throw, and no count is reported.
+     * Remove every stored message captured under [companyId], whatever its type. Best-effort: a
+     * store failure is logged and does not throw, and no count is reported.
      */
     suspend fun clearByCompanyId(companyId: String)
 

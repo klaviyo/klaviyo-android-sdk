@@ -123,16 +123,16 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
     @Test
     fun `clearing the current company deletes only its messages and returns the count`() =
         runBlocking {
-            coEvery { dataSource.clearByCompanyId(any()) } returns 2
+            coEvery { dataSource.clearByCompanyIdAndTypes(any(), any()) } returns 2
 
             assertEquals(2, repository.clearCurrentCompany())
-            coVerify { dataSource.clearByCompanyId(API_KEY) }
+            coVerify { dataSource.clearByCompanyIdAndTypes(API_KEY, InboxTypeScope.ALL) }
             coVerify(exactly = 0) { dataSource.clearAll() }
         }
 
     @Test
     fun `clearing the current company with no messages returns zero`() = runBlocking {
-        coEvery { dataSource.clearByCompanyId(any()) } returns 0
+        coEvery { dataSource.clearByCompanyIdAndTypes(any(), any()) } returns 0
 
         assertEquals(0, repository.clearCurrentCompany())
     }
@@ -143,14 +143,14 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
             every { mockConfig.apiKey } throws MissingAPIKey()
 
             assertEquals(0, repository.clearCurrentCompany())
-            coVerify(exactly = 0) { dataSource.clearByCompanyId(any()) }
+            coVerify(exactly = 0) { dataSource.clearByCompanyIdAndTypes(any(), any()) }
             verify(exactly = 0) { spyLog.error(any(), any<Throwable>()) }
         }
 
     @Test
     fun `a failed clear of the current company is logged and reported as a storage failure`() {
         val cause = IllegalStateException("disk full")
-        coEvery { dataSource.clearByCompanyId(any()) } throws cause
+        coEvery { dataSource.clearByCompanyIdAndTypes(any(), any()) } throws cause
 
         val error = assertThrows(InboxException::class.java) {
             runBlocking { repository.clearCurrentCompany() }
@@ -163,7 +163,9 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
 
     @Test
     fun `cancellation is not reported as a failed clear of the current company`() {
-        coEvery { dataSource.clearByCompanyId(any()) } throws CancellationException("cancelled")
+        coEvery { dataSource.clearByCompanyIdAndTypes(any(), any()) } throws CancellationException(
+            "cancelled"
+        )
 
         assertThrows(CancellationException::class.java) {
             runBlocking { repository.clearCurrentCompany() }
@@ -191,11 +193,12 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
     }
 
     @Test
-    fun `clearing every type by name uses the unscoped delete`() = runBlocking {
-        coEvery { dataSource.clearByCompanyId(any()) } returns 3
+    fun `clearing every type by name is the scope that matches every row`() = runBlocking {
+        coEvery { dataSource.clearByCompanyIdAndTypes(any(), any()) } returns 3
 
         assertEquals(3, repository.clearCurrentCompany(InboxMessageType.values().toSet()))
-        coVerify(exactly = 0) { dataSource.clearByCompanyIdAndTypes(any(), any()) }
+        coVerify { dataSource.clearByCompanyIdAndTypes(API_KEY, match { it.matchesAll }) }
+        coVerify(exactly = 0) { dataSource.clearByCompanyId(any()) }
     }
 
     @Test
@@ -793,7 +796,7 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
         assertThrows(InboxException.StorageFailure::class.java) {
             runBlocking { repository.clearCurrentCompany() }
         }
-        coVerify(exactly = 0) { dataSource.clearByCompanyId(any()) }
+        coVerify(exactly = 0) { dataSource.clearByCompanyIdAndTypes(any(), any()) }
     }
 
     @Test

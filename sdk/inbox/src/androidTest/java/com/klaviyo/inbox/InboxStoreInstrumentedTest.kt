@@ -281,7 +281,7 @@ class InboxStoreInstrumentedTest {
         source.insert(message("archived").copy(isArchived = true), LIMIT)
         source.insert(message("both").copy(isRead = true, isArchived = true), LIMIT)
 
-        assertEquals(2, source.countUnread(COMPANY))
+        assertEquals(2, source.countUnread(COMPANY, InboxTypeScope.ALL))
     }
 
     @Test
@@ -291,9 +291,9 @@ class InboxStoreInstrumentedTest {
         source.insert(message("theirs-1", companyId = "B"), LIMIT)
         source.insert(message("theirs-2", companyId = "B"), LIMIT)
 
-        assertEquals(1, source.countUnread("A"))
-        assertEquals(2, source.countUnread("B"))
-        assertEquals(0, source.countUnread("C"))
+        assertEquals(1, source.countUnread("A", InboxTypeScope.ALL))
+        assertEquals(2, source.countUnread("B", InboxTypeScope.ALL))
+        assertEquals(0, source.countUnread("C", InboxTypeScope.ALL))
     }
 
     @Test
@@ -303,7 +303,7 @@ class InboxStoreInstrumentedTest {
         first.insert(message("b").copy(isRead = true), LIMIT)
         first.close()
 
-        assertEquals(1, openSource().countUnread(COMPANY))
+        assertEquals(1, openSource().countUnread(COMPANY, InboxTypeScope.ALL))
     }
 
     @Test
@@ -312,7 +312,7 @@ class InboxStoreInstrumentedTest {
         source.insert(message("old", sentAt = 100L), 1)
         source.insert(message("new", sentAt = 200L).copy(isRead = true), 1)
 
-        assertEquals(0, source.countUnread(COMPANY))
+        assertEquals(0, source.countUnread(COMPANY, InboxTypeScope.ALL))
     }
 
     private suspend fun RoomInboxDataSource.stored(id: String, companyId: String = COMPANY) =
@@ -441,7 +441,7 @@ class InboxStoreInstrumentedTest {
         first.close()
 
         val second = openSource()
-        assertEquals(1, second.countUnread(COMPANY))
+        assertEquals(1, second.countUnread(COMPANY, InboxTypeScope.ALL))
         assertTrue(second.stored("a").isRead)
         assertTrue(second.stored("b").isArchived)
         assertEquals(2L, second.stored("b").updatedAt)
@@ -451,7 +451,7 @@ class InboxStoreInstrumentedTest {
     fun readsDoNotCreateTheDatabase() = runBlocking {
         val source = RoomInboxDataSource(context, databaseName)
 
-        assertEquals(0, source.countUnread(COMPANY))
+        assertEquals(0, source.countUnread(COMPANY, InboxTypeScope.ALL))
         assertTrue(source.fetchPage(COMPANY, InboxRecordQuery(10, null)).messages.isEmpty())
 
         assertFalse(context.getDatabasePath(databaseName).exists())
@@ -624,11 +624,11 @@ class InboxStoreInstrumentedTest {
     fun bulkChangeReadsBackThroughTheUnreadCountAndPages() = runBlocking {
         val source = openSource()
         source.seedEveryState()
-        assertEquals(1, source.countUnread(COMPANY))
+        assertEquals(1, source.countUnread(COMPANY, InboxTypeScope.ALL))
 
         source.bulk(InboxStateChange.ARCHIVE, InboxReadFilter.UNREAD, InboxArchiveFilter.ACTIVE)
 
-        assertEquals(0, source.countUnread(COMPANY))
+        assertEquals(0, source.countUnread(COMPANY, InboxTypeScope.ALL))
         val active = source.fetchPage(COMPANY, InboxRecordQuery(LIMIT, null, isArchived = false))
         assertEquals(listOf("read"), active.messages.map { it.id })
     }
@@ -788,7 +788,7 @@ class InboxStoreInstrumentedTest {
 
         assertEquals(count, changed)
         assertEquals(1, emissions)
-        assertEquals(0, source.countUnread(COMPANY))
+        assertEquals(0, source.countUnread(COMPANY, InboxTypeScope.ALL))
         assertEquals(
             count,
             source.fetchPage(COMPANY, InboxRecordQuery(count, null)).messages.count { it.updatedAt == 9_000L }
@@ -1205,6 +1205,25 @@ class InboxStoreInstrumentedTest {
     }
 
     @Test
+    fun aPushWhoseStoredContentIsUnreadableStillMatchesPushAndMapsToPushContent() = runBlocking {
+        val source = openSource().seedTypes()
+        source.insert(
+            message("damaged", sentAt = 600L).copy(contentJson = "not json"),
+            LIMIT
+        )
+
+        val pushPage = source.fetchPage(
+            COMPANY,
+            InboxRecordQuery(10, null, types = InboxTypeScope.of(push))
+        ).messages
+        val unknownPage = source.pageIds(unknown)
+
+        assertEquals(listOf("damaged", "push-1", "push-2"), pushPage.map { it.id })
+        assertTrue(pushPage.all { it.toInboxMessage().content is InboxContent.Push })
+        assertFalse("damaged" in unknownPage)
+    }
+
+    @Test
     fun anEmptySetOfTypesReturnsNothing() = runBlocking {
         val source = openSource().seedTypes()
 
@@ -1247,7 +1266,7 @@ class InboxStoreInstrumentedTest {
         val source = openSource().seedTypes()
 
         // push-1, coupon-1 and email-1 are unread. push-2 is read.
-        assertEquals(3, source.countUnread(COMPANY))
+        assertEquals(3, source.countUnread(COMPANY, InboxTypeScope.ALL))
         assertEquals(
             3,
             source.countUnread(COMPANY, InboxTypeScope.of(InboxMessageType.values().toSet()))
@@ -1269,7 +1288,7 @@ class InboxStoreInstrumentedTest {
                 types = InboxTypeScope.of(push)
             )
         )
-        assertEquals(2, source.countUnread(COMPANY))
+        assertEquals(2, source.countUnread(COMPANY, InboxTypeScope.ALL))
         assertEquals(
             2,
             source.bulk(
@@ -1297,7 +1316,7 @@ class InboxStoreInstrumentedTest {
             3,
             source.bulk(InboxStateChange.MARK_READ, InboxReadFilter.ALL, InboxArchiveFilter.ALL)
         )
-        assertEquals(0, source.countUnread(COMPANY))
+        assertEquals(0, source.countUnread(COMPANY, InboxTypeScope.ALL))
     }
 
     @Test

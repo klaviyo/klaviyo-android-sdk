@@ -26,8 +26,8 @@ internal interface LocalInboxDataSource {
     suspend fun insert(message: InboxMessageEntity, retentionLimit: Int): InboxInsertResult
 
     /**
-     * One page of [companyId]'s messages that match the query's state filters and types, newest first. Empty
-     * when nothing has ever been stored.
+     * One page of [companyId]'s messages that match the query's state filters and types, newest
+     * first. Empty when nothing has ever been stored.
      */
     suspend fun fetchPage(companyId: String, query: InboxRecordQuery): InboxRecordPage
 
@@ -41,7 +41,7 @@ internal interface LocalInboxDataSource {
      * The number of [companyId]'s messages of [types] that are unread and not archived. Zero when
      * nothing has ever been stored.
      */
-    suspend fun countUnread(companyId: String, types: InboxTypeScope = InboxTypeScope.ALL): Int
+    suspend fun countUnread(companyId: String, types: InboxTypeScope): Int
 
     /**
      * Apply [change] to [companyId]'s message, stamping [updatedAt] when the change alters

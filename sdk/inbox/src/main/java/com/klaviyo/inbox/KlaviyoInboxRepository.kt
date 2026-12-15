@@ -48,13 +48,7 @@ internal class KlaviyoInboxRepository(
         val companyId = currentCompanyId() ?: return 0
         val scope = InboxTypeScope.of(types)
         return storeCall("clear the current company's messages") {
-            resetGate().withCurrentInbox {
-                if (scope.matchesAll) {
-                    dataSource.clearByCompanyId(companyId)
-                } else {
-                    dataSource.clearByCompanyIdAndTypes(companyId, scope)
-                }
-            }
+            resetGate().withCurrentInbox { dataSource.clearByCompanyIdAndTypes(companyId, scope) }
         }
     }
 

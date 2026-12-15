@@ -23,20 +23,21 @@ internal class InboxTypeScope private constructor(
     val matchesAll: Boolean get() = includeUnknown && named.containsAll(KNOWN_TYPES)
 
     /**
-     * The scope as a stable string: `*` for every type, otherwise the sorted names. Equal scopes
-     * give equal keys, so a cursor can bind to it.
+     * The scope as a stable string: `*` for every type, `none` for no type, otherwise the sorted
+     * names. Equal scopes give equal keys, so a cursor can bind to it.
      */
     val key: String
-        get() = if (matchesAll) {
-            ALL_KEY
-        } else {
-            (named + listOfNotNull(UNKNOWN_KEY.takeIf { includeUnknown })).sorted().joinToString(
-                ","
-            )
+        get() = when {
+            matchesAll -> ALL_KEY
+            named.isEmpty() && !includeUnknown -> NONE_KEY
+            else -> (named + listOfNotNull(UNKNOWN_KEY.takeIf { includeUnknown }))
+                .sorted()
+                .joinToString(",")
         }
 
     companion object {
         private const val ALL_KEY = "*"
+        private const val NONE_KEY = "none"
         private const val UNKNOWN_KEY = "unknown"
 
         /**

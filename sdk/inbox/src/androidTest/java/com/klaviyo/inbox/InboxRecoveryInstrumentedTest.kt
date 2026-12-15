@@ -299,14 +299,22 @@ class InboxRecoveryInstrumentedTest {
                 val revision = checkNotNull(persistedPreference(CHECKED_COMMIT_REVISION_KEY))
                 assertNotEquals(originalValues[CHECKED_COMMIT_REVISION_KEY], revision)
             }
-            assertEquals(1, firstSource.countUnread(COMPANY))
+            assertEquals(1, firstSource.countUnread(COMPANY, InboxTypeScope.ALL))
 
             val reopenedSource = dataSource()
             val reopenedMarkerStore = PreferencesResetMarkerStore(Registry.dataStore(context))
             val reopenedGate = InboxResetGate(reopenedSource, reopenedMarkerStore)
             assertEquals(1L, reopenedMarkerStore.load())
 
-            assertEquals(0, reopenedGate.withCurrentInbox { reopenedSource.countUnread(COMPANY) })
+            assertEquals(
+                0,
+                reopenedGate.withCurrentInbox {
+                    reopenedSource.countUnread(
+                        COMPANY,
+                        InboxTypeScope.ALL
+                    )
+                }
+            )
             assertNull(reopenedMarkerStore.load())
             assertNull(persistedPreference(markerKey))
         } finally {
