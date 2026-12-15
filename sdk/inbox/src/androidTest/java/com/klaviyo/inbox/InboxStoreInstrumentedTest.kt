@@ -1451,7 +1451,8 @@ class InboxStoreInstrumentedTest {
         source.insert(message("live", sentAt = 400L), LIMIT)
         clockMillis = 10_500L
 
-        assertNull(source.fetchMessage(COMPANY, "soon"))
+        assertEquals(1, source.emissionsDuring { assertNull(source.fetchMessage(COMPANY, "soon")) })
+        assertNull("the read removes the expired row", dao.get("soon"))
         assertFalse(source.updateState(COMPANY, "soon", InboxStateChange.MARK_READ, 1L))
         assertEquals(
             1,
@@ -1462,7 +1463,6 @@ class InboxStoreInstrumentedTest {
                 1L
             )
         )
-        assertEquals(false, dao.get("soon")?.isRead)
         assertEquals("live", source.fetchMessage(COMPANY, "live")?.id)
     }
 

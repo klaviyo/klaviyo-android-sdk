@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
  * Reads never create the database: until a push has been captured they behave as an empty store.
  *
  * Expired messages are deleted when the database is first opened, when a push is captured, and
- * before a page, an unread count or a bulk state change. Every read and change other than a reset
+ * before a page, a message read by ID, an unread count or a bulk state change. Every read and change other than a reset
  * also leaves out a message that expires between those deletes, so an expired message is never
  * returned, counted or changed. A message expires when its `expiresAt` is at or before the current
  * time. A reset removes the profile's messages whether or not they have expired. A purge that
@@ -117,7 +117,9 @@ internal class RoomInboxDataSource(
 
     override suspend fun fetchMessage(companyId: String, messageId: String): InboxMessageEntity? =
         if (storeExists()) {
-            dao().get(messageId)?.takeIf { it.companyId == companyId && !it.hasExpiredAt(now()) }
+            dao().also { purgeExpired(it) }
+                .get(messageId)
+                ?.takeIf { it.companyId == companyId && !it.hasExpiredAt(now()) }
         } else {
             null
         }

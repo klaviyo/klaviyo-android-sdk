@@ -7,8 +7,8 @@ import kotlinx.coroutines.flow.Flow
  * same behavior.
  *
  * A message expires when its `expiresAt` is set and at or before the current time. Expired messages
- * are deleted when the store opens, when a push is stored, and before a page, an unread count or a
- * bulk state change. A message that expires between those deletes is still never returned, counted
+ * are deleted when the store opens, when a push is stored, and before a page, a read by ID, an
+ * unread count or a bulk state change. A message that expires between those deletes is still never returned, counted
  * or changed, whether it is read by ID, in a page, or changed by ID, in bulk or by a scoped clear.
  * Only [clearByCompanyId] and [clearAll], which reset a profile, remove a message whether or not it
  * has expired. A message with no `expiresAt` never expires. Deleting expired messages emits
