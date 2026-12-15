@@ -38,7 +38,20 @@ class InboxTypeScopeTest {
         assertFalse(scope.matchesAll)
         assertTrue(scope.named.isEmpty())
         assertTrue(scope.includeUnknown)
-        assertEquals(listOf(InboxMessageEntity.TYPE_PUSH), scope.known)
+    }
+
+    @Test
+    fun `the every-type scope names every known type and includes the rest`() {
+        assertEquals(InboxTypeScope.KNOWN_TYPES, InboxTypeScope.ALL.named)
+        assertTrue(InboxTypeScope.ALL.includeUnknown)
+    }
+
+    @Test
+    fun `the SQL list of known types is the list of known types`() {
+        assertEquals(
+            InboxTypeScope.KNOWN_TYPES.joinToString(",") { "'$it'" },
+            InboxMessageDao.KNOWN_TYPES_SQL
+        )
     }
 
     @Test

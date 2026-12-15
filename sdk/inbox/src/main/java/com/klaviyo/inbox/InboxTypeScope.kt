@@ -12,17 +12,15 @@ package com.klaviyo.inbox
  *
  * @property named The raw type strings of the known types the scope names
  * @property includeUnknown Whether rows of a type the SDK doesn't know match
- * @property matchesAll True when the scope matches every row, so the query needs no type predicate
  */
 internal class InboxTypeScope private constructor(
     val named: List<String>,
-    val includeUnknown: Boolean,
-    val matchesAll: Boolean
+    val includeUnknown: Boolean
 ) {
     /**
-     * The raw type strings the SDK knows, for the rows that [includeUnknown] matches by exclusion
+     * True when the scope matches every row: it names every known type and includes the rest
      */
-    val known: List<String> get() = KNOWN_TYPES
+    val matchesAll: Boolean get() = includeUnknown && named.containsAll(KNOWN_TYPES)
 
     /**
      * The scope as a stable string: `*` for every type, otherwise the sorted names. Equal scopes
@@ -41,9 +39,12 @@ internal class InboxTypeScope private constructor(
         private const val ALL_KEY = "*"
         private const val UNKNOWN_KEY = "unknown"
 
-        private val KNOWN_TYPES = listOf(InboxMessageEntity.TYPE_PUSH)
+        /**
+         * The raw type strings the SDK has a case for
+         */
+        val KNOWN_TYPES = listOf(InboxMessageEntity.TYPE_PUSH)
 
-        val ALL = InboxTypeScope(emptyList(), includeUnknown = true, matchesAll = true)
+        val ALL = InboxTypeScope(KNOWN_TYPES, includeUnknown = true)
 
         /**
          * @param types The host's types, where null means every type
@@ -52,8 +53,7 @@ internal class InboxTypeScope private constructor(
             if (types == null || types.containsAll(InboxMessageType.values().toList())) return ALL
             return InboxTypeScope(
                 named = types.mapNotNull { it.rawValue() }.distinct(),
-                includeUnknown = InboxMessageType.UNKNOWN in types,
-                matchesAll = false
+                includeUnknown = InboxMessageType.UNKNOWN in types
             )
         }
 

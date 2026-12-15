@@ -79,10 +79,8 @@ internal class RoomInboxDataSource(
             query.after?.id,
             query.isRead,
             query.isArchived,
-            query.types.matchesAll,
             query.types.named,
             query.types.includeUnknown,
-            query.types.known,
             limit = query.pageSize + 1
         )
         return InboxRecordPage(rows.take(query.pageSize), hasMore = rows.size > query.pageSize)
@@ -95,10 +93,8 @@ internal class RoomInboxDataSource(
         if (storeExists()) {
             dao().countUnread(
                 companyId,
-                types.matchesAll,
                 types.named,
-                types.includeUnknown,
-                types.known
+                types.includeUnknown
             )
         } else {
             0
@@ -151,10 +147,8 @@ internal class RoomInboxDataSource(
     override suspend fun clearByCompanyIdAndTypes(companyId: String, types: InboxTypeScope): Int {
         val removed = dao().deleteByCompanyIdAndTypes(
             companyId,
-            types.matchesAll,
             types.named,
-            types.includeUnknown,
-            types.known
+            types.includeUnknown
         )
         if (removed > 0) changeSignal.tryEmit(Unit)
         return removed

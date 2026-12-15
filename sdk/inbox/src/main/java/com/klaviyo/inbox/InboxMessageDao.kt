@@ -87,10 +87,8 @@ internal abstract class InboxMessageDao {
         afterId: String?,
         isRead: Boolean?,
         isArchived: Boolean?,
-        matchAllTypes: Boolean,
         types: List<String>,
         includeUnknown: Boolean,
-        knownTypes: List<String>,
         limit: Int
     ): List<InboxMessageEntity>
 
@@ -151,10 +149,8 @@ internal abstract class InboxMessageDao {
     )
     abstract suspend fun countUnread(
         companyId: String,
-        matchAllTypes: Boolean,
         types: List<String>,
-        includeUnknown: Boolean,
-        knownTypes: List<String>
+        includeUnknown: Boolean
     ): Int
 
     @Query(
@@ -209,10 +205,8 @@ internal abstract class InboxMessageDao {
         isRead: Boolean,
         matchRead: Boolean?,
         matchArchived: Boolean?,
-        matchAllTypes: Boolean,
         types: List<String>,
         includeUnknown: Boolean,
-        knownTypes: List<String>,
         updatedAt: Long
     ): Int
 
@@ -239,10 +233,8 @@ internal abstract class InboxMessageDao {
         isArchived: Boolean,
         matchRead: Boolean?,
         matchArchived: Boolean?,
-        matchAllTypes: Boolean,
         types: List<String>,
         includeUnknown: Boolean,
-        knownTypes: List<String>,
         updatedAt: Long
     ): Int
 
@@ -299,23 +291,43 @@ internal abstract class InboxMessageDao {
         when (change) {
             InboxStateChange.MARK_READ ->
                 setReadWhere(
-                    companyId, true, matchRead, matchArchived,
-                    matchesAll, named, includeUnknown, known, updatedAt
+                    companyId,
+                    true,
+                    matchRead,
+                    matchArchived,
+                    named,
+                    includeUnknown,
+                    updatedAt
                 )
             InboxStateChange.MARK_UNREAD ->
                 setReadWhere(
-                    companyId, false, matchRead, matchArchived,
-                    matchesAll, named, includeUnknown, known, updatedAt
+                    companyId,
+                    false,
+                    matchRead,
+                    matchArchived,
+                    named,
+                    includeUnknown,
+                    updatedAt
                 )
             InboxStateChange.ARCHIVE ->
                 setArchivedWhere(
-                    companyId, true, matchRead, matchArchived,
-                    matchesAll, named, includeUnknown, known, updatedAt
+                    companyId,
+                    true,
+                    matchRead,
+                    matchArchived,
+                    named,
+                    includeUnknown,
+                    updatedAt
                 )
             InboxStateChange.UNARCHIVE ->
                 setArchivedWhere(
-                    companyId, false, matchRead, matchArchived,
-                    matchesAll, named, includeUnknown, known, updatedAt
+                    companyId,
+                    false,
+                    matchRead,
+                    matchArchived,
+                    named,
+                    includeUnknown,
+                    updatedAt
                 )
         }
     }
@@ -360,10 +372,8 @@ internal abstract class InboxMessageDao {
     )
     abstract suspend fun deleteByCompanyIdAndTypes(
         companyId: String,
-        matchAllTypes: Boolean,
         types: List<String>,
-        includeUnknown: Boolean,
-        knownTypes: List<String>
+        includeUnknown: Boolean
     ): Int
 
     @Query("DELETE FROM ${InboxMessageEntity.TABLE_NAME}")
@@ -373,14 +383,20 @@ internal abstract class InboxMessageDao {
         const val IGNORED_ROW_ID = -1L
 
         /**
-         * Matches a row of the types a call asks for. [matchAllTypes] matches every row. Otherwise
-         * a row matches when its `type` is one of `types`, or when `includeUnknown` is set and its
-         * `type` is not one of `knownTypes`. SQLite accepts an empty list in `IN ()`, which
-         * matches nothing, so an empty scope matches no row.
+         * The type strings the SDK has a case for, as SQL, for the rows that `includeUnknown`
+         * matches by exclusion. Keep it equal to [InboxTypeScope.KNOWN_TYPES].
+         */
+        const val KNOWN_TYPES_SQL = "'${InboxMessageEntity.TYPE_PUSH}'"
+
+        /**
+         * Matches a row of the types a call asks for: its `type` is one of `types`, or
+         * `includeUnknown` is set and its `type` is not one the SDK knows. A scope that names every
+         * known type and sets `includeUnknown` matches every row. SQLite accepts an empty list in
+         * `IN ()`, which matches nothing, so an empty scope matches no row.
          */
         const val TYPE_PREDICATE = """
-            :matchAllTypes = 1 OR type IN (:types)
-            OR (:includeUnknown = 1 AND type NOT IN (:knownTypes))
+            type IN (:types)
+            OR (:includeUnknown = 1 AND type NOT IN ($KNOWN_TYPES_SQL))
         """
 
         /**
