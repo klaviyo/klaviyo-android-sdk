@@ -1399,7 +1399,7 @@ class InboxStoreInstrumentedTest {
         clockMillis = Long.MAX_VALUE - 1
 
         assertEquals(listOf("forever"), source.ids())
-        assertEquals(1, source.countUnread(COMPANY))
+        assertEquals(1, source.countUnread(COMPANY, InboxTypeScope.ALL))
     }
 
     @Test
