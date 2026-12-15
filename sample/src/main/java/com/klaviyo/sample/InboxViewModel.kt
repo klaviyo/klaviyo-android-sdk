@@ -222,7 +222,7 @@ class InboxViewModel : ViewModel() {
      */
     fun open(message: InboxMessage) {
         Klaviyo.mobileInbox.trackMessageClick(message)
-        if (!message.isRead) updateState(message, InboxStateChange.MARK_READ)
+        if (!message.state.isRead) updateState(message, InboxStateChange.MARK_READ)
     }
 
     /** The user tapped one of [message]'s buttons */

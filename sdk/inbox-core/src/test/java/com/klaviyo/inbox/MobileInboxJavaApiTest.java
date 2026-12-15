@@ -77,6 +77,54 @@ public class MobileInboxJavaApiTest {
     }
 
     @Test
+    public void messageIsReadThroughGetters() {
+        InboxDestination destination = new InboxDestination(InboxDestinationType.OPEN_APP, null);
+        PushContent push = new PushContent(
+                "Full title",
+                "Full body",
+                new InboxMedia("https://cdn.example.com/sale.png", "png"),
+                java.util.Collections.emptyList(),
+                java.util.Collections.singletonMap("promo", "SALE20"),
+                3,
+                6_000L
+        );
+        InboxMessage message = new InboxMessage(
+                "tm-1",
+                new InboxContent.Push(push),
+                "Title",
+                "Body",
+                "https://cdn.example.com/sale.png",
+                destination,
+                5_000L,
+                InboxMessageDelivery.CAPTURED,
+                new InboxMessageState(true, false, null),
+                java.util.Collections.singletonMap("tm", "tm-1"),
+                null,
+                null
+        );
+
+        assertEquals("tm-1", message.getId());
+        assertEquals(InboxMessageType.PUSH, message.getType());
+        assertEquals(InboxMessageDelivery.CAPTURED, message.getDelivery());
+        assertTrue(message.getState().isRead());
+        assertEquals("tm-1", message.getAttribution().get("tm"));
+        assertEquals("https://cdn.example.com/sale.png", message.getThumbnailUrl());
+
+        InboxContent content = message.getContent();
+        assertTrue(content instanceof InboxContent.Push);
+        PushContent pushContent = ((InboxContent.Push) content).getContent();
+        assertEquals("Full title", pushContent.getTitle());
+        assertEquals("png", pushContent.getMedia().getType());
+        assertEquals("SALE20", pushContent.getCustomData().get("promo"));
+        assertEquals(Integer.valueOf(3), pushContent.getBadge());
+        assertEquals(6_000L, pushContent.getReceivedAt());
+
+        InboxContent unknown = new InboxContent.Unknown("coupon", "{}");
+        assertEquals(InboxMessageType.UNKNOWN, unknown.getType());
+        assertEquals("coupon", ((InboxContent.Unknown) unknown).getRawType());
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     public void resultsAreInspectableWithoutKotlin() {
         InboxResult<Integer> success = new InboxResult.Success<>(3);

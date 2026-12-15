@@ -100,7 +100,7 @@ internal class KlaviyoMobileInboxProviderTest : BaseTest() {
                 )
             )
         ).toInboxMessage()
-        val button = message.actions.first()
+        val button = message.push.actions.first()
         coEvery { repository.fetchMessage("tm-7") } returns message
         val captured = slot<Event>()
         every { mockState.createEvent(capture(captured), any()) } answers { firstArg() }

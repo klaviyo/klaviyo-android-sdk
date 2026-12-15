@@ -55,7 +55,7 @@ internal class InboxClickEventTest : BaseTest() {
 
     @Test
     fun `a button click reports the button's destination and label`() {
-        val event = buildInboxClickEvent(message, message.actions[1])!!
+        val event = buildInboxClickEvent(message, message.push.actions[1])!!
 
         assertEquals("open_url", event.prop(InboxClickProperty.ACTION_TYPE))
         assertEquals("https://a.com", event.prop(InboxClickProperty.ACTION_URL))
@@ -64,7 +64,7 @@ internal class InboxClickEventTest : BaseTest() {
 
     @Test
     fun `an open app button has no URL`() {
-        val event = buildInboxClickEvent(message, message.actions[2])!!
+        val event = buildInboxClickEvent(message, message.push.actions[2])!!
 
         assertEquals("open_app", event.prop(InboxClickProperty.ACTION_TYPE))
         assertNull(event.prop(InboxClickProperty.ACTION_URL))
@@ -80,7 +80,7 @@ internal class InboxClickEventTest : BaseTest() {
             )
         ).toInboxMessage()
 
-        val event = buildInboxClickEvent(unknown, unknown.actions[0])!!
+        val event = buildInboxClickEvent(unknown, unknown.push.actions[0])!!
 
         assertEquals("future_type", event.prop(InboxClickProperty.ACTION_TYPE))
     }
@@ -147,7 +147,7 @@ internal class InboxClickEventTest : BaseTest() {
     fun `a custom property cannot replace a built-in one`() {
         val event = buildInboxClickEvent(
             message,
-            message.actions[0],
+            message.push.actions[0],
             mapOf(
                 "Action Type" to "forged",
                 "Inbox Transmission ID" to "forged",
@@ -213,7 +213,7 @@ internal class InboxClickEventTest : BaseTest() {
             )
         ).toInboxMessage()
 
-        assertNull(buildInboxClickEvent(longLabel, longLabel.actions[0]))
+        assertNull(buildInboxClickEvent(longLabel, longLabel.push.actions[0]))
         verify { spyLog.warning(any(), null) }
     }
 }

@@ -1435,7 +1435,7 @@ fetch so a change in between is not missed. From Java, use `KlaviyoInbox.addChan
 `removeChangeListener`.
 
 ### Tracking Clicks
-When the user taps a message, or one of the buttons your UI shows for it (built from `message.actions`), call
+When the user taps a message, or one of the buttons your UI shows for it (built from the push content's `actions`), call
 `trackMessageClick(message, action)`. It records a **Clicked App Inbox Message** event, and does not mark the message
 read or open its destination. Navigating to `message.defaultDestination` or `action.destination` stays with your
 app. The SDK does not mark messages read automatically, so also update message state where it fits your UI.
