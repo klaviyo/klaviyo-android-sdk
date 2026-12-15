@@ -24,6 +24,19 @@ internal object CarouselConstants {
     const val CAROUSEL_CARDS_PARAMETER = "carousel_cards"
 
     /**
+     * Optional payload key holding the carousel's own title. When present, the standard `title`
+     * holds the fallback text that older SDKs and pushes falling back to a standard notification
+     * show, so only a rendering carousel reads this key.
+     */
+    const val CAROUSEL_TITLE_PARAMETER = "carousel_title"
+
+    /**
+     * Optional payload key holding the carousel's own body, the counterpart of
+     * [CAROUSEL_TITLE_PARAMETER] for the standard `body`.
+     */
+    const val CAROUSEL_BODY_PARAMETER = "carousel_body"
+
+    /**
      * Broadcast action advancing a carousel notification to its previous card. Sent by the
      * notification's prev arrow to `KlaviyoCarouselReceiver`.
      */
