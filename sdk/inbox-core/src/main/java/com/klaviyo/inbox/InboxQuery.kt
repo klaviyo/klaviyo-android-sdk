@@ -1,6 +1,7 @@
 package com.klaviyo.inbox
 
 import androidx.annotation.RestrictTo
+import java.util.Collections
 import java.util.Objects
 
 /**
@@ -62,7 +63,7 @@ class InboxQuery @JvmOverloads constructor(
 ) {
     val pageSize: Int = pageSize.coerceIn(MIN_PAGE_SIZE, MAX_PAGE_SIZE)
 
-    val types: Set<InboxMessageType>? = types?.toSet()
+    val types: Set<InboxMessageType>? = types?.unmodifiableCopy()
 
     override fun equals(other: Any?): Boolean = other is InboxQuery &&
         pageSize == other.pageSize &&
@@ -102,7 +103,7 @@ class InboxFilter private constructor(
     val archiveFilter: InboxArchiveFilter,
     types: Set<InboxMessageType>?
 ) {
-    val types: Set<InboxMessageType>? = types?.toSet()
+    val types: Set<InboxMessageType>? = types?.unmodifiableCopy()
 
     override fun equals(other: Any?): Boolean = other is InboxFilter &&
         readFilter == other.readFilter &&
@@ -171,3 +172,10 @@ class InboxCursor(val token: String) {
 
     override fun toString(): String = "InboxCursor($token)"
 }
+
+/**
+ * A copy that neither the caller's later changes to the original nor a Java caller of the getter
+ * can alter, since a query's scope must stay what it was built with
+ */
+private fun Set<InboxMessageType>.unmodifiableCopy(): Set<InboxMessageType> =
+    Collections.unmodifiableSet(LinkedHashSet(this))

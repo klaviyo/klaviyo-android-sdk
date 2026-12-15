@@ -3,7 +3,10 @@ package com.klaviyo.inbox;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.Test;
 
 /**
@@ -141,6 +144,33 @@ public class MobileInboxJavaApiTest {
         InboxContent unknown = new InboxContent.Unknown("coupon", "{}");
         assertEquals(InboxMessageType.UNKNOWN, unknown.getType());
         assertEquals("coupon", ((InboxContent.Unknown) unknown).getRawType());
+    }
+
+    @Test
+    public void typesCannotBeChangedAfterTheQueryOrFilterIsBuilt() {
+        Set<InboxMessageType> types = new HashSet<>();
+        types.add(InboxMessageType.PUSH);
+        InboxQuery query = new InboxQuery(20, null, InboxReadFilter.ALL, InboxArchiveFilter.ACTIVE, types);
+        InboxFilter filter = InboxFilter.where(InboxReadFilter.ALL, InboxArchiveFilter.ALL, types);
+
+        // Changing the original set does not change either
+        types.add(InboxMessageType.UNKNOWN);
+        assertEquals(1, query.getTypes().size());
+        assertEquals(1, filter.getTypes().size());
+
+        // The returned sets reject changes
+        try {
+            query.getTypes().clear();
+            fail("The query's types must not be modifiable");
+        } catch (UnsupportedOperationException expected) {
+            assertEquals(1, query.getTypes().size());
+        }
+        try {
+            filter.getTypes().clear();
+            fail("The filter's types must not be modifiable");
+        } catch (UnsupportedOperationException expected) {
+            assertEquals(1, filter.getTypes().size());
+        }
     }
 
     @Test
