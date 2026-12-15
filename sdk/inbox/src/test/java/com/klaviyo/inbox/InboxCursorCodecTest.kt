@@ -11,7 +11,7 @@ import org.junit.Test
 internal class InboxCursorCodecTest : BaseTest() {
 
     private val last = inboxMessageEntity(
-        transmissionId = "tm-9",
+        id = "tm-9",
         companyId = API_KEY,
         sentAt = 5_000L,
         receivedAt = 6_000L
@@ -47,7 +47,7 @@ internal class InboxCursorCodecTest : BaseTest() {
 
     @Test
     fun `a cursor uses the send time, which equals the received time for a push without one`() {
-        val unsent = last.copy(sentAt = last.receivedAt)
+        val unsent = last.copy(sentAt = last.pushContent().receivedAt)
 
         assertEquals(
             InboxRecordPosition(6_000L, "tm-9"),

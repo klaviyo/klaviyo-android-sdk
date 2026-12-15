@@ -59,16 +59,16 @@ class InboxStoreInstrumentedTest {
     private fun openSource() = RoomInboxDataSource(context, databaseName).also { openSources += it }
 
     private fun message(
-        transmissionId: String,
+        id: String,
         companyId: String = COMPANY,
         receivedAt: Long = 1_000L,
         sentAt: Long = receivedAt
     ) = inboxMessageEntity(
-        transmissionId = transmissionId,
+        id = id,
         companyId = companyId,
-        body = "Body $transmissionId",
+        body = "Body $id",
         defaultDestination = InboxRecordDestination("deep_link", "myapp://sale"),
-        mediaUrl = "https://cdn.example.com/$transmissionId.png",
+        mediaUrl = "https://cdn.example.com/$id.png",
         mediaType = "png",
         customData = mapOf("promo" to "SALE20", "tier" to "gold"),
         actions = listOf(
@@ -76,10 +76,9 @@ class InboxStoreInstrumentedTest {
             InboxRecordAction("open", "Open", InboxRecordDestination("open_app", null))
         ),
         sentAt = sentAt,
-        collapseId = "tag",
         badge = 2,
         receivedAt = receivedAt,
-        attributionJson = """{"tm":"$transmissionId"}"""
+        attributionJson = """{"tm":"$id"}"""
     )
 
     private fun InboxMessageEntity.withEveryTimestamp() = copy(
@@ -131,7 +130,7 @@ class InboxStoreInstrumentedTest {
         }.awaitAll()
 
         assertEquals(1, results.count { it })
-        assertEquals(listOf("tm-1"), dao.transmissionIdsByCompanyId(COMPANY))
+        assertEquals(listOf("tm-1"), dao.idsByCompanyId(COMPANY))
     }
 
     @Test
@@ -144,7 +143,7 @@ class InboxStoreInstrumentedTest {
         dao.insertAndTrim(message("unsent", receivedAt = 400L), 3)
         dao.insertAndTrim(message("newest", sentAt = 600L), 3)
 
-        assertEquals(listOf("newest", "new", "unsent"), dao.transmissionIdsByCompanyId(COMPANY))
+        assertEquals(listOf("newest", "new", "unsent"), dao.idsByCompanyId(COMPANY))
     }
 
     @Test
@@ -154,7 +153,7 @@ class InboxStoreInstrumentedTest {
         dao.insertAndTrim(message("b", sentAt = 100L), 2)
         dao.insertAndTrim(message("c", sentAt = 100L), 2)
 
-        assertEquals(listOf("c", "b"), dao.transmissionIdsByCompanyId(COMPANY))
+        assertEquals(listOf("c", "b"), dao.idsByCompanyId(COMPANY))
     }
 
     @Test
@@ -164,8 +163,8 @@ class InboxStoreInstrumentedTest {
         dao.insertAndTrim(message("b1", companyId = "B", sentAt = 100L), 1)
         dao.insertAndTrim(message("a2", companyId = "A", sentAt = 200L), 1)
 
-        assertEquals(listOf("a2"), dao.transmissionIdsByCompanyId("A"))
-        assertEquals(listOf("b1"), dao.transmissionIdsByCompanyId("B"))
+        assertEquals(listOf("a2"), dao.idsByCompanyId("A"))
+        assertEquals(listOf("b1"), dao.idsByCompanyId("B"))
     }
 
     @Test
@@ -176,7 +175,7 @@ class InboxStoreInstrumentedTest {
 
         dao.insertAndTrim(message("b", sentAt = 200L), 1)
 
-        assertEquals(listOf("b", "a"), dao.transmissionIdsByCompanyId(COMPANY))
+        assertEquals(listOf("b", "a"), dao.idsByCompanyId(COMPANY))
     }
 
     @Test
@@ -187,8 +186,8 @@ class InboxStoreInstrumentedTest {
 
         dao.deleteByCompanyId("A")
 
-        assertTrue(dao.transmissionIdsByCompanyId("A").isEmpty())
-        assertEquals(listOf("b1"), dao.transmissionIdsByCompanyId("B"))
+        assertTrue(dao.idsByCompanyId("A").isEmpty())
+        assertEquals(listOf("b1"), dao.idsByCompanyId("B"))
     }
 
     @Test
@@ -256,8 +255,8 @@ class InboxStoreInstrumentedTest {
         dataSource.close()
 
         val dao = dao
-        assertTrue(dao.transmissionIdsByCompanyId("A").isEmpty())
-        assertEquals(listOf("b1"), dao.transmissionIdsByCompanyId("B"))
+        assertTrue(dao.idsByCompanyId("A").isEmpty())
+        assertEquals(listOf("b1"), dao.idsByCompanyId("B"))
     }
 
     @Test
@@ -269,8 +268,8 @@ class InboxStoreInstrumentedTest {
         dataSource.close()
 
         val dao = dao
-        assertTrue(dao.transmissionIdsByCompanyId("A").isEmpty())
-        assertTrue(dao.transmissionIdsByCompanyId("B").isEmpty())
+        assertTrue(dao.idsByCompanyId("A").isEmpty())
+        assertTrue(dao.idsByCompanyId("B").isEmpty())
     }
 
     @Test
@@ -317,7 +316,7 @@ class InboxStoreInstrumentedTest {
     }
 
     private suspend fun RoomInboxDataSource.stored(id: String, companyId: String = COMPANY) =
-        fetchPage(companyId, InboxRecordQuery(LIMIT, null)).messages.first { it.transmissionId == id }
+        fetchPage(companyId, InboxRecordQuery(LIMIT, null)).messages.first { it.id == id }
 
     @Test
     fun markingAMessageReadStampsUpdatedAt() = runBlocking {
@@ -483,7 +482,7 @@ class InboxStoreInstrumentedTest {
     private suspend fun RoomInboxDataSource.updatedIds() = fetchPage(
         COMPANY,
         InboxRecordQuery(LIMIT, null)
-    ).messages.filter { it.updatedAt != null }.map { it.transmissionId }.toSet()
+    ).messages.filter { it.updatedAt != null }.map { it.id }.toSet()
 
     @Test
     fun bulkMarkReadChangesOnlyMatchingMessagesAndCountsThem() = runBlocking {
@@ -629,7 +628,7 @@ class InboxStoreInstrumentedTest {
 
         assertEquals(0, source.countUnread(COMPANY))
         val active = source.fetchPage(COMPANY, InboxRecordQuery(LIMIT, null, isArchived = false))
-        assertEquals(listOf("read"), active.messages.map { it.transmissionId })
+        assertEquals(listOf("read"), active.messages.map { it.id })
     }
 
     @Test
@@ -911,7 +910,7 @@ class InboxStoreInstrumentedTest {
         isRead: Boolean? = null,
         isArchived: Boolean? = null
     ) = fetchPage(companyId, InboxRecordQuery(pageSize, after, isRead, isArchived))
-        .messages.map { it.transmissionId }
+        .messages.map { it.id }
 
     @Test
     fun pagesRunNewestFirstBySentAt() = runBlocking {
@@ -941,11 +940,11 @@ class InboxStoreInstrumentedTest {
             InboxRecordQuery(2, second.messages.last().position())
         )
 
-        assertEquals(listOf("m5", "m4"), first.messages.map { it.transmissionId })
+        assertEquals(listOf("m5", "m4"), first.messages.map { it.id })
         assertTrue(first.hasMore)
-        assertEquals(listOf("m3", "m2"), second.messages.map { it.transmissionId })
+        assertEquals(listOf("m3", "m2"), second.messages.map { it.id })
         assertTrue(second.hasMore)
-        assertEquals(listOf("m1"), third.messages.map { it.transmissionId })
+        assertEquals(listOf("m1"), third.messages.map { it.id })
         assertFalse(third.hasMore)
     }
 
@@ -975,8 +974,8 @@ class InboxStoreInstrumentedTest {
             InboxRecordQuery(1, first.messages.last().position())
         )
 
-        assertEquals(listOf("c"), first.messages.map { it.transmissionId })
-        assertEquals(listOf("b"), second.messages.map { it.transmissionId })
+        assertEquals(listOf("c"), first.messages.map { it.id })
+        assertEquals(listOf("b"), second.messages.map { it.id })
         assertEquals(listOf("a"), source.ids(5, second.messages.last().position()))
     }
 
@@ -992,7 +991,7 @@ class InboxStoreInstrumentedTest {
         val first = source.fetchPage(COMPANY, InboxRecordQuery(1, null))
         source.seed(message("newer", sentAt = 900L))
 
-        assertEquals(listOf("c"), first.messages.map { it.transmissionId })
+        assertEquals(listOf("c"), first.messages.map { it.id })
         assertEquals(listOf("b", "a"), source.ids(5, first.messages.last().position()))
     }
 
@@ -1086,9 +1085,9 @@ class InboxStoreInstrumentedTest {
             InboxRecordQuery(2, first.messages.last().position(), isArchived = false)
         )
 
-        assertEquals(listOf("m5", "m3"), first.messages.map { it.transmissionId })
+        assertEquals(listOf("m5", "m3"), first.messages.map { it.id })
         assertTrue(first.hasMore)
-        assertEquals(listOf("m1"), second.messages.map { it.transmissionId })
+        assertEquals(listOf("m1"), second.messages.map { it.id })
         assertFalse(second.hasMore)
     }
 
@@ -1105,8 +1104,8 @@ class InboxStoreInstrumentedTest {
             InboxRecordQuery(2, first.messages.last().position(), isRead = false)
         )
 
-        assertEquals(listOf("m4", "m3"), first.messages.map { it.transmissionId })
-        assertEquals(listOf("m2", "m1"), second.messages.map { it.transmissionId })
+        assertEquals(listOf("m4", "m3"), first.messages.map { it.id })
+        assertEquals(listOf("m2", "m1"), second.messages.map { it.id })
     }
 
     @Test
@@ -1149,7 +1148,7 @@ class InboxStoreInstrumentedTest {
         )
     }
 
-    private fun InboxMessageEntity.position() = InboxRecordPosition(sentAt, transmissionId)
+    private fun InboxMessageEntity.position() = InboxRecordPosition(sentAt, id)
 
     @Test
     fun exportedVersionOneSchemaMatchesTheEntity() {

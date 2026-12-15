@@ -37,11 +37,12 @@ internal class RoomInboxDataSource(
 
     private val appContext by lazy { contextProvider().applicationContext }
 
-    private val databaseDelegate = lazy {
+    private val databaseDelegate = lazy { buildDatabase() }
+
+    private fun buildDatabase() =
         Room.databaseBuilder(appContext, InboxDatabase::class.java, databaseName)
             .fallbackToDestructiveMigrationOnDowngrade()
             .build()
-    }
 
     /**
      * The first call builds the database, which loads the generated Room classes by reflection, so
@@ -75,7 +76,7 @@ internal class RoomInboxDataSource(
         val rows = dao().pageNewestFirst(
             companyId,
             query.after?.sentAt,
-            query.after?.transmissionId,
+            query.after?.id,
             query.isRead,
             query.isArchived,
             limit = query.pageSize + 1

@@ -12,7 +12,7 @@ internal class InboxMessageMapperTest : BaseTest() {
      * Every field holds a different value, so a swapped pair fails
      */
     private val entity = inboxMessageEntity(
-        transmissionId = "tm-7",
+        id = "tm-7",
         companyId = "company",
         title = "Sale today",
         body = "Everything is 20% off",
@@ -26,7 +26,6 @@ internal class InboxMessageMapperTest : BaseTest() {
             InboxRecordAction("open", "Open", InboxRecordDestination("open_app", null))
         ),
         sentAt = 5_000L,
-        collapseId = "sale",
         badge = 3,
         receivedAt = 6_000L,
         isRead = true,
@@ -168,5 +167,58 @@ internal class InboxMessageMapperTest : BaseTest() {
     fun `the message type is derived from its content`() {
         assertEquals(InboxMessageType.PUSH, entity.toInboxMessage().type)
         assertEquals(InboxMessageType.UNKNOWN, InboxContent.Unknown("coupon", "{}").type)
+    }
+
+    @Test
+    fun `a stored delivery maps to the public delivery`() {
+        assertEquals(
+            InboxMessageDelivery.SERVER,
+            inboxMessageEntity(delivery = "server").toInboxMessage().delivery
+        )
+    }
+
+    @Test
+    fun `a stored type with no case maps to unknown content kept as it was stored`() {
+        val json = """{"code":"SAVE10"}"""
+
+        val message = inboxMessageEntity(type = "coupon", contentJson = json).toInboxMessage()
+
+        assertEquals(InboxMessageType.UNKNOWN, message.type)
+        assertEquals(InboxContent.Unknown("coupon", json), message.content)
+        assertEquals("Title tm-1", message.title)
+    }
+
+    @Test
+    fun `a damaged push blob maps to the envelope text with defaults and the message stays a push`() {
+        val message = inboxMessageEntity(
+            title = "Envelope title",
+            body = "Envelope body",
+            sentAt = 2_000L,
+            receivedAt = 3_000L,
+            contentJson = "{not json"
+        ).toInboxMessage()
+
+        assertEquals(InboxMessageType.PUSH, message.type)
+        assertEquals(
+            PushContent(
+                "Envelope title",
+                "Envelope body",
+                null,
+                emptyList(),
+                emptyMap(),
+                null,
+                2_000L
+            ),
+            message.push
+        )
+    }
+
+    @Test
+    fun `a damaged push blob with no envelope text maps to no text`() {
+        val message = inboxMessageEntity(title = null, body = null, contentJson = "{not json")
+            .toInboxMessage()
+
+        assertEquals(null, message.push.title)
+        assertEquals(null, message.push.body)
     }
 }

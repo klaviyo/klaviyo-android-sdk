@@ -101,6 +101,20 @@ class InboxRecoveryInstrumentedTest {
         false
     }
 
+    /**
+     * The page SQLite keeps [table] on, read before the file is damaged
+     */
+    private fun rootPageOf(table: String): Int = SQLiteDatabase.openDatabase(
+        databaseFile.path,
+        null,
+        SQLiteDatabase.OPEN_READONLY
+    ).use { db ->
+        db.rawQuery("SELECT rootpage FROM sqlite_master WHERE name = ?", arrayOf(table)).use {
+            check(it.moveToFirst()) { "$table is not in the database" }
+            it.getInt(0)
+        }
+    }
+
     private fun insertsAfterDamage(): InboxInsertResult = runBlocking {
         dataSource().insert(message("after-damage"), LIMIT)
     }
@@ -147,12 +161,14 @@ class InboxRecoveryInstrumentedTest {
     }
 
     @Test
-    fun aCorruptDataPageIsReplacedAndPreviousMessagesAreGone() {
+    fun aCorruptPageRoomReadsOnOpenIsReplacedAndPreviousMessagesAreGone() {
         seed(SEEDED)
+        val pageNumber = rootPageOf(ROOM_IDENTITY_TABLE)
 
         damage { bytes ->
             bytes.also {
-                for (i in maxOf(PAGE_BYTES, it.size - PAGE_BYTES) until it.size) it[i] = GARBAGE
+                val start = (pageNumber - 1) * PAGE_BYTES
+                for (i in start until minOf(start + PAGE_BYTES, it.size)) it[i] = GARBAGE
             }
         }
 
@@ -339,6 +355,7 @@ class InboxRecoveryInstrumentedTest {
         const val SEEDED = 40
         const val HEADER_BYTES = 100
         const val PAGE_BYTES = 4096
+        const val ROOM_IDENTITY_TABLE = "room_master_table"
         const val GARBAGE: Byte = 0x5A
     }
 }

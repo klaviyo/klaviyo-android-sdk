@@ -12,7 +12,7 @@ internal interface InboxRepository {
     val changes: Flow<Unit>
 
     /**
-     * Store a captured push, deduplicating on [InboxMessageEntity.transmissionId]
+     * Store a captured push, deduplicating on [InboxMessageEntity.id]
      */
     suspend fun capture(message: InboxMessageEntity): InboxCaptureResult
 
