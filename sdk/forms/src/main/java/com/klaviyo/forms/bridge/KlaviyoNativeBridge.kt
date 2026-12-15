@@ -12,13 +12,19 @@ import com.klaviyo.analytics.linking.DeepLinking
 import com.klaviyo.analytics.networking.ApiClient
 import com.klaviyo.core.Registry
 import com.klaviyo.core.auth.AuthTokenManager
+import com.klaviyo.core.config.Clock
+import com.klaviyo.core.utils.AdvancedAPI
 import com.klaviyo.core.utils.hasAllowedOpenUrlScheme
 import com.klaviyo.core.utils.startActivityIfResolved
+import com.klaviyo.forms.FormDisplayGate
+import com.klaviyo.forms.FormDisplayReply
 import com.klaviyo.forms.FormLifecycleEvent
 import com.klaviyo.forms.FormLifecycleHandler
+import com.klaviyo.forms.FormWillDisplay
 import com.klaviyo.forms.bridge.NativeBridgeMessage.Abort
 import com.klaviyo.forms.bridge.NativeBridgeMessage.FormDisappeared
 import com.klaviyo.forms.bridge.NativeBridgeMessage.FormWillAppear
+import com.klaviyo.forms.bridge.NativeBridgeMessage.FormWillOpenQuery
 import com.klaviyo.forms.bridge.NativeBridgeMessage.FormsPreviewEnded
 import com.klaviyo.forms.bridge.NativeBridgeMessage.HandShook
 import com.klaviyo.forms.bridge.NativeBridgeMessage.JsReady
@@ -80,6 +86,7 @@ internal class KlaviyoNativeBridge : NativeBridge {
                 is TrackProfileEvent -> createProfileEvent(bridgeMessage)
                 is OpenDeepLink -> openCtaUrl(bridgeMessage)
                 is FormDisappeared -> close(bridgeMessage)
+                is FormWillOpenQuery -> queryFormDisplay(bridgeMessage)
                 is Abort -> abort(bridgeMessage.reason)
                 RefreshJwt -> refreshJwt()
                 is FormsPreviewEnded -> formsPreviewEnded(bridgeMessage)
@@ -210,6 +217,94 @@ internal class KlaviyoNativeBridge : NativeBridge {
         invokeFormLifecycleHandler(
             FormLifecycleEvent.FormDismissed(bridgeMessage.formId, bridgeMessage.formName)
         )
+    }
+
+    @OptIn(AdvancedAPI::class)
+    private fun queryFormDisplay(message: FormWillOpenQuery) {
+        val formId = message.formId
+        val originatingWebView = Registry.getOrNull<WebViewClient>()?.getWebView() ?: return
+
+        if (formId.isEmpty()) {
+            Registry.log.warning("formWillOpenQuery received with empty formId")
+        }
+
+        fun sendContinuation(allowed: Boolean) {
+            if (Registry.getOrNull<WebViewClient>()?.getWebView() === originatingWebView) {
+                Registry.get<JsBridge>().formWillOpenContinuation(formId, allowed)
+            }
+        }
+
+        Registry.threadHelper.runOnUiThread {
+            if (Registry.getOrNull<WebViewClient>()?.getWebView() !== originatingWebView) return@runOnUiThread
+
+            val form = FormWillDisplay(formId, message.formName, message.formType)
+            when (val gate = Registry.getOrNull<FormDisplayGate>()) {
+                null -> sendContinuation(true)
+                is FormDisplayGate.Synchronous -> {
+                    val allowed = try {
+                        gate.handler.shouldDisplay(form)
+                    } catch (e: Exception) {
+                        Registry.log.error("Form display handler threw an exception", e)
+                        true
+                    }
+                    sendContinuation(allowed)
+                }
+                is FormDisplayGate.Bridge -> {
+                    val reply = BridgeDisplayReply(formId, ::sendContinuation)
+                    try {
+                        gate.handler(form, reply)
+                    } catch (e: Exception) {
+                        Registry.log.error("Form display bridge handler threw an exception", e)
+                        reply.resolve(true)
+                    }
+                }
+            }
+        }
+    }
+
+    @OptIn(AdvancedAPI::class)
+    private class BridgeDisplayReply(
+        private val formId: String,
+        private val onDecision: (Boolean) -> Unit
+    ) : FormDisplayReply {
+        private var finished = false
+        private val finishHandlers = mutableListOf<() -> Unit>()
+        private val timeout: Clock.Cancellable = Registry.clock.schedule(FORM_GATING_TIMEOUT_MS) {
+            finish(allowed = true, timedOut = true)
+        }
+
+        override fun resolve(allowed: Boolean) = finish(allowed, timedOut = false)
+
+        override fun onFinished(handler: () -> Unit) = Registry.threadHelper.runOnUiThread {
+            if (finished) handler() else finishHandlers.add(handler)
+        }
+
+        private fun finish(allowed: Boolean, timedOut: Boolean) = Registry.threadHelper.runOnUiThread {
+            if (finished) return@runOnUiThread
+            finished = true
+            timeout.cancel()
+            if (timedOut) {
+                Registry.log.warning(
+                    "Form gating timeout expired for formId=$formId; allowing form (fail-open)"
+                )
+            }
+            try {
+                onDecision(allowed)
+            } finally {
+                val handlers = finishHandlers.toList()
+                finishHandlers.clear()
+                handlers.forEach { it() }
+            }
+        }
+    }
+
+    companion object {
+        /**
+         * Timeout in milliseconds for a hybrid bridge to answer a display query.
+         * After this duration, the form is allowed to display (fail-open).
+         * Onsite's four-second fallback includes time for bridge delivery.
+         */
+        internal const val FORM_GATING_TIMEOUT_MS = 3_000L
     }
 
     /**

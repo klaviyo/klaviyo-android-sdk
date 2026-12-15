@@ -2,6 +2,7 @@ package com.klaviyo.forms.bridge
 
 import android.content.Intent
 import android.net.Uri
+import android.view.View
 import androidx.webkit.WebMessageCompat
 import com.klaviyo.analytics.linking.DeepLinking
 import com.klaviyo.analytics.model.Event
@@ -11,12 +12,17 @@ import com.klaviyo.analytics.networking.requests.AggregateEventPayload
 import com.klaviyo.analytics.state.State
 import com.klaviyo.core.Registry
 import com.klaviyo.core.auth.AuthTokenManager
+import com.klaviyo.core.utils.AdvancedAPI
 import com.klaviyo.fixtures.BaseTest
 import com.klaviyo.fixtures.MockIntent
 import com.klaviyo.fixtures.mockDeviceProperties
 import com.klaviyo.fixtures.unmockDeviceProperties
+import com.klaviyo.forms.FormDisplayGate
+import com.klaviyo.forms.FormDisplayReply
 import com.klaviyo.forms.FormLifecycleEvent
 import com.klaviyo.forms.FormLifecycleHandler
+import com.klaviyo.forms.FormWillDisplay
+import com.klaviyo.forms.FormWillDisplayHandler
 import com.klaviyo.forms.presentation.PresentationManager
 import com.klaviyo.forms.presentation.PresentationState
 import com.klaviyo.forms.preview.FormsPreviewTokenStore
@@ -43,6 +49,7 @@ import org.junit.Test
 /**
  * @see KlaviyoNativeBridge
  */
+@OptIn(AdvancedAPI::class)
 internal class KlaviyoNativeBridgeTest : BaseTest() {
 
     private val mockApiClient: ApiClient = mockk(relaxed = true)
@@ -716,5 +723,175 @@ internal class KlaviyoNativeBridgeTest : BaseTest() {
         postMessage(null)
 
         verify { spyLog.warning(any(), null) }
+    }
+
+    private val mockJsBridge: JsBridge = mockk(relaxed = true)
+
+    private fun withDisplayQuery(block: () -> Unit) {
+        Registry.register<JsBridge>(mockJsBridge)
+        every { mockWebViewClient.getWebView() } returns mockk<View>()
+        try {
+            block()
+        } finally {
+            Registry.unregister<FormDisplayGate>()
+            Registry.unregister<FormLifecycleHandler>()
+            Registry.unregister<JsBridge>()
+        }
+    }
+
+    @Test
+    fun `lifecycle observer alone allows form immediately`() = withDisplayQuery {
+        val events = mutableListOf<FormLifecycleEvent>()
+        Registry.register<FormLifecycleHandler>(FormLifecycleHandler { events.add(it) })
+
+        postMessage("""{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}""")
+
+        verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", true) }
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun `formWillOpenQuery allows form when no display handler is registered`() = withDisplayQuery {
+        postMessage("""{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}""")
+
+        verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", true) }
+    }
+
+    @Test
+    fun `synchronous display handler can reject form immediately`() = withDisplayQuery {
+        val forms = mutableListOf<FormWillDisplay>()
+        Registry.register<FormDisplayGate>(
+            FormDisplayGate.Synchronous(
+                FormWillDisplayHandler { form ->
+                    forms.add(form)
+                    false
+                }
+            )
+        )
+
+        postMessage(
+            """{"type":"formWillOpenQuery","data":{"formId":"abc","formName":"My Form","formType":"POPUP"}}"""
+        )
+
+        assertEquals(listOf(FormWillDisplay("abc", "My Form", "POPUP")), forms)
+        verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", false) }
+        staticClock.execute(KlaviyoNativeBridge.FORM_GATING_TIMEOUT_MS)
+        verify(exactly = 0) { mockJsBridge.formWillOpenContinuation("abc", true) }
+    }
+
+    @Test
+    fun `formWillOpenQuery fails open when synchronous display handler throws`() = withDisplayQuery {
+        Registry.register<FormDisplayGate>(
+            FormDisplayGate.Synchronous(
+                FormWillDisplayHandler { throw RuntimeException("handler crash") }
+            )
+        )
+
+        postMessage("""{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}""")
+
+        verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", true) }
+        verify { spyLog.error("Form display handler threw an exception", any<RuntimeException>()) }
+    }
+
+    @Test
+    fun `formWillOpenQuery uses empty string for missing formId`() = withDisplayQuery {
+        postMessage("""{"type":"formWillOpenQuery","data":{}}""")
+
+        verify { mockJsBridge.formWillOpenContinuation("", true) }
+    }
+
+    @Test
+    fun `formWillOpenQuery with empty formId and display handler registered logs warning`() = withDisplayQuery {
+        Registry.register<FormDisplayGate>(
+            FormDisplayGate.Synchronous(FormWillDisplayHandler { true })
+        )
+
+        postMessage("""{"type":"formWillOpenQuery","data":{"formId":"","formType":"POPUP"}}""")
+
+        verify { spyLog.warning("formWillOpenQuery received with empty formId", null) }
+        verify { mockJsBridge.formWillOpenContinuation("", true) }
+    }
+
+    @Test
+    fun `bridge display timeout allows form once and finishes reply`() = withDisplayQuery {
+        var reply: FormDisplayReply? = null
+        var completions = 0
+        Registry.register<FormDisplayGate>(
+            FormDisplayGate.Bridge { _, request ->
+                reply = request
+                request.onFinished { completions++ }
+            }
+        )
+
+        postMessage("""{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}""")
+        staticClock.execute(KlaviyoNativeBridge.FORM_GATING_TIMEOUT_MS - 1L)
+
+        verify(exactly = 0) { mockJsBridge.formWillOpenContinuation(any(), any()) }
+        assertEquals(0, completions)
+
+        staticClock.execute(1L)
+        requireNotNull(reply).resolve(false)
+
+        verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", true) }
+        verify(exactly = 0) { mockJsBridge.formWillOpenContinuation("abc", false) }
+        assertEquals(1, completions)
+    }
+
+    @Test
+    fun `bridge display reply uses the first decision and cleans up after completion`() = withDisplayQuery {
+        var reply: FormDisplayReply? = null
+        var completions = 0
+        Registry.register<FormDisplayGate>(FormDisplayGate.Bridge { _, request -> reply = request })
+
+        postMessage("""{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}""")
+        requireNotNull(reply).apply {
+            resolve(false)
+            onFinished { completions++ }
+            resolve(true)
+        }
+        staticClock.execute(KlaviyoNativeBridge.FORM_GATING_TIMEOUT_MS)
+
+        verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", false) }
+        verify(exactly = 0) { mockJsBridge.formWillOpenContinuation("abc", true) }
+        assertEquals(1, completions)
+    }
+
+    @Test
+    fun `retired display gate decision does not reach replacement webview`() = withDisplayQuery {
+        val replies = mutableListOf<FormDisplayReply>()
+        Registry.register<FormDisplayGate>(
+            FormDisplayGate.Bridge { _, reply -> replies.add(reply) }
+        )
+        val message = """{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}"""
+        postMessage(message)
+
+        every { mockWebViewClient.getWebView() } returns mockk<View>()
+        postMessage(message)
+        replies.first().resolve(true)
+
+        verify(exactly = 0) { mockJsBridge.formWillOpenContinuation(any(), any()) }
+        replies.last().resolve(false)
+        verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", false) }
+    }
+
+    @Test
+    fun `retired gate timeout does not reach replacement webview`() = withDisplayQuery {
+        val replies = mutableListOf<FormDisplayReply>()
+        Registry.register<FormDisplayGate>(
+            FormDisplayGate.Bridge { _, reply -> replies.add(reply) }
+        )
+        val message = """{"type":"formWillOpenQuery","data":{"formId":"abc","formType":"POPUP"}}"""
+        postMessage(message)
+
+        staticClock.execute(1L)
+        every { mockWebViewClient.getWebView() } returns mockk<View>()
+        postMessage(message)
+        staticClock.execute(KlaviyoNativeBridge.FORM_GATING_TIMEOUT_MS - 1L)
+
+        verify(exactly = 0) { mockJsBridge.formWillOpenContinuation(any(), any()) }
+        staticClock.execute(1L)
+        replies.last().resolve(false)
+        verify(exactly = 1) { mockJsBridge.formWillOpenContinuation("abc", true) }
+        verify(exactly = 0) { mockJsBridge.formWillOpenContinuation("abc", false) }
     }
 }

@@ -1290,6 +1290,22 @@ Registering a lifecycle handler is optional and does not affect normal form beha
 regardless of whether a handler is registered. Only one handler can be registered at a time; calling
 `registerFormLifecycleHandler` again replaces the previous registration.
 
+### Decide whether a form can appear
+
+Install an optional synchronous display handler before calling `registerForInAppForms()`.
+Return `true` to allow the form or `false` to prevent it from appearing. The handler runs on
+the main thread. With no display handler, or if the handler throws, the SDK allows the form.
+
+```kotlin
+import com.klaviyo.analytics.Klaviyo
+import com.klaviyo.forms.registerFormWillDisplayHandler
+
+Klaviyo.registerFormWillDisplayHandler { form -> form.formId != "FORM_ID_TO_BLOCK" }
+```
+
+Java apps can call `KlaviyoForms.registerFormWillDisplayHandler(form -> !form.getFormId().equals("FORM_ID_TO_BLOCK"))`.
+Registering again replaces the current display handler. Call `unregisterFormWillDisplayHandler()` to remove it.
+
 ## Geofencing
 
 [Geofencing](https://help.klaviyo.com/hc/en-us/articles/45194892526747) allows you to trigger events when users enter or exit geographic regions defined in your Klaviyo account.
