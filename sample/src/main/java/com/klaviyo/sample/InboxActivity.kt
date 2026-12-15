@@ -463,6 +463,7 @@ private fun SwipeableRow(
                         )
                     }
                 }
+                message.thumbnailUrl?.let { RowThumbnail(it, Modifier.padding(start = 10.dp)) }
             }
         }
     }
@@ -504,8 +505,9 @@ private fun MessageSheet(
             )
             message.body?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
             message.thumbnailUrl?.let {
+                // The row draws the image. The URL stays here so a tester can see what the SDK returned
                 Text(
-                    text = "Image: $it",
+                    text = "Thumbnail URL: $it",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

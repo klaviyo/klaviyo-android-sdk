@@ -72,6 +72,7 @@ object InboxTestTags {
     const val TYPES_PUSH = "inbox_types_push_button"
     const val TYPES_UNKNOWN = "inbox_types_unknown_button"
     const val DETAIL_FACTS = "inbox_detail_facts"
+    const val ROW_THUMBNAIL = "inbox_row_thumbnail"
 
     fun mailbox(name: String) = "inbox_mailbox_$name"
     fun action(id: String) = "inbox_action_$id"
