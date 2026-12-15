@@ -59,10 +59,10 @@ internal fun RowThumbnail(url: String, modifier: Modifier = Modifier) {
 private val THUMBNAIL_SIZE = 56.dp
 private const val TIMEOUT_MILLIS = 5_000
 private const val MAX_BYTES = 2_000_000
-private const val TARGET_PIXELS = 256
+private const val MAX_SIDE_PIXELS = 512
 
 /**
- * The image at [url], decoded at no more than about [TARGET_PIXELS] on a side, or null when it cannot
+ * The image at [url], decoded with no side longer than [MAX_SIDE_PIXELS], or null when it cannot
  * be fetched or read
  */
 private fun download(url: String): Bitmap? = try {
@@ -74,16 +74,19 @@ private fun download(url: String): Bitmap? = try {
         val bytes = connection.inputStream.use { it.readNBytesCapped(MAX_BYTES) }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        var sample = 1
-        while (bounds.outWidth / (sample * 2) >= TARGET_PIXELS && bounds.outHeight / (sample * 2) >= TARGET_PIXELS) {
-            sample *= 2
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            null
+        } else {
+            // Halve until the longer side fits, so a panoramic image cannot decode to a huge bitmap
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_SIDE_PIXELS) sample *= 2
+            BitmapFactory.decodeByteArray(
+                bytes,
+                0,
+                bytes.size,
+                BitmapFactory.Options().apply { inSampleSize = sample }
+            )
         }
-        BitmapFactory.decodeByteArray(
-            bytes,
-            0,
-            bytes.size,
-            BitmapFactory.Options().apply { inSampleSize = sample }
-        )
     } finally {
         connection.disconnect()
     }
