@@ -110,10 +110,10 @@ The sample app serves as both a reference implementation and a testing tool for 
       ```kotlin
       // build.gradle.kts
       dependencies {
-          implementation("com.github.klaviyo.klaviyo-android-sdk:analytics:4.7.0")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.7.0")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:forms:4.7.0")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:location:4.7.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:analytics:4.8.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.8.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:forms:4.8.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:location:4.8.0")
       }
       ```
    </details>
@@ -124,10 +124,10 @@ The sample app serves as both a reference implementation and a testing tool for 
       ```groovy
        // build.gradle
        dependencies {
-           implementation "com.github.klaviyo.klaviyo-android-sdk:analytics:4.7.0"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.7.0"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:forms:4.7.0"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:location:4.7.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:analytics:4.8.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.8.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:forms:4.8.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:location:4.8.0"
        }
       ```
    </details>
@@ -296,6 +296,8 @@ Either way, the SDK will group and batch API calls to improve performance.
 To start a _new_ profile (e.g. if a user logs out), either call `Klaviyo.resetProfile()`
 to clear the currently tracked profile identifiers, or use `Klaviyo.setProfile(profile)`
 to overwrite it with a new profile object.
+
+If your app provides JWTs for personalized In-App Forms, resetting or replacing the profile invalidates the cached JWT. The SDK requests a fresh token when needed for an identified profile.
 
 <details open>
    <summary>Kotlin</summary>

@@ -15,7 +15,10 @@ internal class CompanyObserver : JsBridgeObserver, StateChangeObserver {
 
     override fun startObserver() = Registry.get<State>().onStateChange(this)
 
-    override fun stopObserver() = Registry.get<State>().offStateChange(this)
+    override fun stopObserver() {
+        // State is absent when forms were registered before Klaviyo.initialize
+        Registry.getOrNull<State>()?.offStateChange(this)
+    }
 
     override fun invoke(change: StateChange) {
         when (change) {
