@@ -2,6 +2,7 @@ package com.klaviyo.inbox
 
 import java.math.BigDecimal
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 private const val HEX_RADIX = 16
@@ -51,7 +52,13 @@ private fun Any?.asCompactJson(): String = when (this) {
  */
 private fun Number.asDecimalText(): String = when (this) {
     is Int, is Long, is Short, is Byte -> toString()
-    else -> BigDecimal(toString()).stripTrailingZeros().toPlainString()
+    else -> {
+        // The platform's array parser keeps an infinite or NaN value that its object parser rejects
+        if (toDouble().isNaN() || toDouble().isInfinite()) {
+            throw JSONException("Forbidden numeric value: $this")
+        }
+        BigDecimal(toString()).stripTrailingZeros().toPlainString()
+    }
 }
 
 /**
