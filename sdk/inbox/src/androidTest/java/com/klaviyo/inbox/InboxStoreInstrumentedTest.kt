@@ -1604,6 +1604,27 @@ class InboxStoreInstrumentedTest {
         assertTrue(dao.idsByCompanyId(COMPANY).contains("captured"))
     }
 
+    @Test
+    fun aFailedPurgeSkipsTheTrimSoAnExpiredMessageCannotPushOutALiveOne() = runBlocking {
+        val source = openClockedSource()
+        source.insert(message("live", sentAt = 100L), 2)
+        source.insert(message("boom", sentAt = 300L).copy(expiresAt = 10_500L), 2)
+        openDatabase().openHelper.writableDatabase.execSQL(
+            """
+            CREATE TRIGGER fail_purge BEFORE DELETE ON ${InboxMessageEntity.TABLE_NAME}
+            WHEN OLD.id = 'boom' BEGIN SELECT RAISE(ROLLBACK, 'purge failed'); END
+            """
+        )
+        clockMillis = 10_500L
+
+        source.insert(message("captured", sentAt = 400L), 2)
+
+        assertEquals(
+            setOf("live", "boom", "captured"),
+            dao.idsByCompanyId(COMPANY).toSet()
+        )
+    }
+
     private companion object {
         const val COMPANY = "company"
         const val LIMIT = 100

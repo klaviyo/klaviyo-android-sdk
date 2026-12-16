@@ -41,28 +41,33 @@ internal abstract class InboxMessageDao {
      *
      * The insert commits on its own, before the removal and the trim, so a failure of either
      * cannot lose the capture: SQLite rolls back a whole transaction for some failures, such as a
-     * full disk. The failure is logged. The queries leave out expired messages anyway, and the
-     * next capture trims again.
+     * full disk. The failure is logged. When the removal fails the trim is skipped, because expired
+     * messages would still count against [limit] and could push out a live one. The queries leave
+     * out expired messages anyway, and the next capture removes and trims again.
      *
      * @return True when the message was stored, false when it was a duplicate
      */
     open suspend fun insertAndTrim(message: InboxMessageEntity, limit: Int, now: Long): Boolean {
         val inserted = insert(message) != IGNORED_ROW_ID
-        if (inserted) {
+        if (inserted &&
             bestEffort("remove expired messages") { deleteExpired(now) }
+        ) {
             bestEffort("trim the inbox") { trim(message.companyId, limit) }
         }
         return inserted
     }
 
-    private suspend fun bestEffort(action: String, block: suspend () -> Unit) {
-        try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Registry.log.warning("Mobile Inbox could not $action", e)
-        }
+    /**
+     * @return True when [block] completed, false when it failed and the failure was logged
+     */
+    private suspend fun bestEffort(action: String, block: suspend () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Registry.log.warning("Mobile Inbox could not $action", e)
+        false
     }
 
     @Query("SELECT * FROM ${InboxMessageEntity.TABLE_NAME} WHERE id = :id")
