@@ -313,8 +313,9 @@ class KlaviyoNotification(private val message: RemoteMessage) {
                     if (link != null) {
                         putExtra(Constants.CAROUSEL_CARD_LINK_EXTRA, link.uri.toString())
                     } else {
-                        // The payload's own url is still copied onto this intent for analytics,
-                        // but it is not where this card leads, so say so explicitly.
+                        // Any card without a deep link (Open App, or a web URL opened in the
+                        // browser). The payload's own url is still copied onto this intent for
+                        // analytics, but it is not where this card leads, so say so explicitly.
                         putExtra(Constants.CAROUSEL_CARD_NO_LINK_EXTRA, "true")
                     }
                 }
