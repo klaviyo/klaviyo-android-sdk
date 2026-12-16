@@ -1306,7 +1306,9 @@ You are responsible for requesting runtime permission from users according to
 Mobile Inbox keeps the Klaviyo push notifications delivered to a device in an on-device inbox, so your app can
 show them in its own UI after the notification has left the system tray. The SDK captures each push, stores it
 locally (up to 100 messages per company, newest kept), and gives you the messages along with read and archived
-state. The SDK does not provide inbox UI, and it does not open a message's destination for you.
+state. If the push carries an `expires_at` time, the SDK removes the message once that time has passed and never
+returns it from a read or a count; a message without one stays until the newest-100 limit removes it. The SDK does not
+provide inbox UI, and it does not open a message's destination for you.
 
 ### Setup
 Add the `inbox` module to your dependencies (see [Installation](#installation)). There is no register call and no
@@ -1335,28 +1337,26 @@ The module ships its own consumer ProGuard/R8 rules, so no additional rules are 
 Reads and state changes cover the company the SDK was initialized with, so they return empty results until
 `Klaviyo.initialize` has run.
 
+### The Message Model
+Each message is an envelope plus typed content. The envelope holds what every message has: its title and body,
+destination, send time and read and archived state. The content holds what is specific to its type: a push carries
+its media, actions, custom data and badge, and `InboxContent.Unknown` stands in for a type this SDK version has no
+case for, so show its envelope title and body in a generic row. The `InboxMessage` and `InboxContent` reference
+documentation lists every field.
+
 ### Fetching Messages
 `Klaviyo.mobileInbox.fetchPage` returns one page of messages, newest first. By default a page holds unarchived
 messages, read or unread. Use `InboxQuery` to set the page size (1-100, default 20) or filter by read and
-archived state, and pass `nextCursor` from one page into the next query to keep paging. Keep the same `read` and
-`archive` filters on every page of a walk: a cursor used with different filters throws `InboxException.InvalidCursor`.
+archived state, and pass `nextCursor` from one page into the next query to keep paging. Keep the same `read`, `archive`
+and `types` filters on every page of a walk: a cursor used with different filters throws `InboxException.InvalidCursor`.
 Kotlin calls are `suspend` functions that are safe to call from the main thread, and failures throw
 `InboxException`. `fetchUnreadCount` returns the count of unread, unarchived messages, which is what an inbox badge might show.
-
-#### Message types
-Every call that reads or changes messages takes `types`: `InboxQuery(types = ...)`, `fetchUnreadCount(types)`,
-`clearAll(types)` and `InboxFilter.where(read, archive, types)`. Leave it out and the call covers every type,
-including `InboxMessageType.UNKNOWN`, which holds messages of a type this version of the SDK has no case for. An app
-that displays only some types should pass them, for example `setOf(InboxMessageType.PUSH)`, so the page, the badge
-count and bulk changes all describe the same messages. An empty set matches nothing. A cursor is bound to the types
-it was issued for, like its filters. `Klaviyo.resetProfile()` clears every type regardless.
 
 <details open>
    <summary>Kotlin</summary>
 
    ```kotlin
    import com.klaviyo.analytics.Klaviyo
-   import com.klaviyo.inbox.InboxMessageType
    import com.klaviyo.inbox.InboxQuery
    import com.klaviyo.inbox.mobileInbox
 
@@ -1367,11 +1367,6 @@ it was issued for, like its filters. `Klaviyo.resetProfile()` clears every type 
    val nextPage = page.nextCursor?.let { inbox.fetchPage(InboxQuery(cursor = it)) }
 
    val unread = inbox.fetchUnreadCount()
-
-   // An app that only shows push messages passes the type everywhere it reads or clears
-   val push = setOf(InboxMessageType.PUSH)
-   val pushPage = inbox.fetchPage(InboxQuery(types = push))
-   val pushUnread = inbox.fetchUnreadCount(push)
    ```
 </details>
 
@@ -1392,6 +1387,59 @@ it was issued for, like its filters. `Klaviyo.resetProfile()` clears every type 
    });
    ```
 </details>
+
+#### Choosing Message Types
+Calls that read or change many messages take a `types` set: `InboxQuery(types = ...)`, `InboxFilter.where(read, archive, types)`,
+`fetchUnreadCount(types)` and `clearAll(types)`. The default, `null`, covers every type, including
+`InboxMessageType.UNKNOWN`, which holds messages of a type this SDK version has no case for. If your app only shows
+some types, pass `types`, for example `setOf(InboxMessageType.PUSH)`, so the page, the badge count and bulk changes
+describe the same messages.
+
+<details open>
+   <summary>Kotlin</summary>
+
+   ```kotlin
+   import com.klaviyo.inbox.InboxArchiveFilter
+   import com.klaviyo.inbox.InboxFilter
+   import com.klaviyo.inbox.InboxMessageType
+   import com.klaviyo.inbox.InboxQuery
+   import com.klaviyo.inbox.InboxReadFilter
+   import com.klaviyo.inbox.InboxStateChange
+
+   // Only the types this app can show
+   val push = setOf(InboxMessageType.PUSH)
+   val pushPage = inbox.fetchPage(InboxQuery(types = push))
+   val nextPushPage = pushPage.nextCursor?.let { inbox.fetchPage(InboxQuery(cursor = it, types = push)) }
+   val pushUnread = inbox.fetchUnreadCount(push)
+   inbox.updateMessageState(
+       InboxStateChange.MARK_READ,
+       InboxFilter.where(InboxReadFilter.UNREAD, InboxArchiveFilter.ACTIVE, push)
+   )
+   inbox.clearAll(push)
+   // inbox.clearAll() would act on every message type, including UNKNOWN
+   ```
+</details>
+
+<details>
+   <summary>Java</summary>
+
+   ```java
+   import com.klaviyo.inbox.InboxMessageType;
+   import com.klaviyo.inbox.KlaviyoInbox;
+   import java.util.Collections;
+
+   KlaviyoInbox.fetchUnreadCount(
+       Collections.singleton(InboxMessageType.PUSH),
+       result -> { /* InboxResult<Integer>: the unread count of push messages */ }
+   );
+   ```
+</details>
+
+- `null` and a set naming every type match the same messages. An empty set matches nothing.
+- A cursor only continues the query it came from, `types` included. Under any other `types` it throws
+  `InboxException.InvalidCursor`, so start again from the first page.
+- A push whose stored content cannot be read is still `InboxMessageType.PUSH`.
+- Updating state by message ID works on any type.
 
 ### Updating Message State
 Read and archived state are independent, and are stored on the device only. Use `InboxStateChange`
