@@ -19,6 +19,7 @@ import com.klaviyo.analytics.state.State
 import com.klaviyo.analytics.state.StateSideEffects
 import com.klaviyo.core.Constants.BUTTON_LINK_PARAMETER
 import com.klaviyo.core.Constants.CAROUSEL_CARD_LINK_EXTRA
+import com.klaviyo.core.Constants.CAROUSEL_CARD_NO_LINK_EXTRA
 import com.klaviyo.core.Constants.PACKAGE_PREFIX
 import com.klaviyo.core.Constants.TRACKING_PARAMETER
 import com.klaviyo.core.Constants.URL_PARAMETER
@@ -472,9 +473,17 @@ object Klaviyo {
         get() = this?.takeIf { it.isKlaviyoNotificationIntent }?.let { intent ->
             intent.data
                 ?: intent.extraUrl(CAROUSEL_CARD_LINK_EXTRA)
-                ?: intent.payloadUrl(BUTTON_LINK_PARAMETER)
-                ?: intent.payloadUrl(URL_PARAMETER)
+                // A carousel card with no link leads nowhere: don't fall back to the notification's
+                ?: if (intent.hasCarouselCardNoLink()) {
+                    null
+                } else {
+                    intent.payloadUrl(BUTTON_LINK_PARAMETER)
+                        ?: intent.payloadUrl(URL_PARAMETER)
+                }
         }
+
+    private fun Intent.hasCarouselCardNoLink(): Boolean =
+        !getStringExtra(CAROUSEL_CARD_NO_LINK_EXTRA).isNullOrEmpty()
 
     /**
      * Read a non-empty [PACKAGE_PREFIX]-scoped payload URL off this intent, or null.

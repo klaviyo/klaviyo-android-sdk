@@ -60,6 +60,31 @@ object Constants {
     const val BUTTON_LINK_PARAMETER = "Button Link"
 
     /**
+     * Intent extra key, and `$opened_push` property, holding the 1-based original position of the
+     * carousel card whose body was tapped. Stamped only on carousel body intents, as a string like
+     * every [PACKAGE_PREFIX] extra, and reported as an integer to match iOS.
+     */
+    const val CARD_POSITION_PARAMETER = "Card Position"
+
+    /**
+     * Intent extra key, and `$opened_push` property, holding the tapped carousel card's title.
+     * Absent when the card has none.
+     */
+    const val CARD_TITLE_PARAMETER = "Card Title"
+
+    /**
+     * Intent extra key, and `$opened_push` property, holding the tapped carousel card's action
+     * display name, the same values as `Button Action`.
+     */
+    const val CARD_ACTION_PARAMETER = "Card Action"
+
+    /**
+     * Intent extra key, and `$opened_push` property, holding the tapped carousel card's deep link or
+     * web URL. Absent on `open_app` cards.
+     */
+    const val CARD_LINK_PARAMETER = "Card Link"
+
+    /**
      * Intent extra key for the notification tag, used to dismiss the notification
      * when an action button is tapped and [handlePush] processes the intent.
      *
@@ -103,6 +128,15 @@ object Constants {
      * push taps and on carousel cards that do not deep link.
      */
     const val CAROUSEL_CARD_LINK_EXTRA = INTERNAL_PREFIX + "carousel_card_link"
+
+    /**
+     * Intent extra marking a carousel card tap whose card has no deep link (an Open App card).
+     * The payload's notification-level `url` still rides the intent for analytics, but it is not
+     * where this tap leads, so `Klaviyo.getKlaviyoDeepLink` returns null instead of falling back
+     * to it. Uses [INTERNAL_PREFIX] to stay out of analytics event properties. Absent on standard
+     * push taps and on carousel cards that deep link.
+     */
+    const val CAROUSEL_CARD_NO_LINK_EXTRA = INTERNAL_PREFIX + "carousel_card_no_link"
 
     /**
      * Manifest `<meta-data>` key a host app sets to opt into automatic push open tracking.

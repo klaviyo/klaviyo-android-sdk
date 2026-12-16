@@ -24,6 +24,9 @@ import io.mockk.unmockkStatic
 import io.mockk.verify
 import io.mockk.verifyOrder
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -209,6 +212,61 @@ class KlaviyoTrampolineActivityTest : BaseTest() {
         verify(exactly = 0) { mockLaunchIntent.data = any() }
         verify { DeepLinking.makeLaunchIntent(mockTrampolineContext, intent.extras) }
         verify { mockTrampolineContext.startActivity(mockLaunchIntent) }
+    }
+
+    /**
+     * Stand-in for the extras the trampoline copies from the tap onto the host launch intent
+     * (`DeepLinking.makeLaunchIntent` does `putExtras`). Real [Intent]s are unavailable in JVM unit
+     * tests, so both ends read from the same string map and the trampoline's own `removeExtra`
+     * mutates it.
+     */
+    private fun tapAndLaunchHost(tapExtras: Map<String, String>): Intent {
+        val extras = tapExtras.toMutableMap()
+        val tap = mockk<Intent>(relaxed = true) {
+            every { data } returns null
+            every { getStringExtra(any()) } answers { extras[firstArg()] }
+        }
+        val host = mockk<Intent>(relaxed = true) {
+            every { data } returns null
+            every { getStringExtra(any()) } answers { extras[firstArg()] }
+            every { removeExtra(any()) } answers { extras.remove(firstArg<String>()); this@mockk }
+        }
+        every { DeepLinking.makeLaunchIntent(any(), any()) } returns host
+        every { host.resolveActivity(any()) } returns mockk()
+
+        KlaviyoTrampolineActivity.handleTrampolineIntent(tap, mockTrampolineContext)
+
+        verify { mockTrampolineContext.startActivity(host) }
+        return host
+    }
+
+    @Test
+    fun `an open app card tap reaches the host with no deep link but its payload url intact`() {
+        // Top-level url plus a linkless card: the host is launched plainly, and the accessor must
+        // not hand it the notification-level url the user did not tap.
+        val host = tapAndLaunchHost(
+            mapOf(
+                PACKAGE_PREFIX + TRACKING_PARAMETER to "tracking-id",
+                PACKAGE_PREFIX + "url" to "klaviyotest://fallback",
+                Constants.CAROUSEL_CARD_NO_LINK_EXTRA to "true"
+            )
+        )
+
+        assertNull(Klaviyo.getKlaviyoDeepLink(host))
+        // The payload property is still on the intent for $opened_push.
+        assertEquals("klaviyotest://fallback", host.getStringExtra(PACKAGE_PREFIX + "url"))
+    }
+
+    @Test
+    fun `a standard tap reaches the host with its notification-level deep link`() {
+        val host = tapAndLaunchHost(
+            mapOf(
+                PACKAGE_PREFIX + TRACKING_PARAMETER to "tracking-id",
+                PACKAGE_PREFIX + "url" to "klaviyotest://fallback"
+            )
+        )
+
+        assertNotNull(Klaviyo.getKlaviyoDeepLink(host))
     }
 
     @Test
