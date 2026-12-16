@@ -1343,11 +1343,20 @@ archived state, and pass `nextCursor` from one page into the next query to keep 
 Kotlin calls are `suspend` functions that are safe to call from the main thread, and failures throw
 `InboxException`. `fetchUnreadCount` returns the count of unread, unarchived messages, which is what an inbox badge might show.
 
+#### Message types
+Every call that reads or changes messages takes `types`: `InboxQuery(types = ...)`, `fetchUnreadCount(types)`,
+`clearAll(types)` and `InboxFilter.where(read, archive, types)`. Leave it out and the call covers every type,
+including `InboxMessageType.UNKNOWN`, which holds messages of a type this version of the SDK has no case for. An app
+that displays only some types should pass them, for example `setOf(InboxMessageType.PUSH)`, so the page, the badge
+count and bulk changes all describe the same messages. An empty set matches nothing. A cursor is bound to the types
+it was issued for, like its filters. `Klaviyo.resetProfile()` clears every type regardless.
+
 <details open>
    <summary>Kotlin</summary>
 
    ```kotlin
    import com.klaviyo.analytics.Klaviyo
+   import com.klaviyo.inbox.InboxMessageType
    import com.klaviyo.inbox.InboxQuery
    import com.klaviyo.inbox.mobileInbox
 
@@ -1358,6 +1367,11 @@ Kotlin calls are `suspend` functions that are safe to call from the main thread,
    val nextPage = page.nextCursor?.let { inbox.fetchPage(InboxQuery(cursor = it)) }
 
    val unread = inbox.fetchUnreadCount()
+
+   // An app that only shows push messages passes the type everywhere it reads or clears
+   val push = setOf(InboxMessageType.PUSH)
+   val pushPage = inbox.fetchPage(InboxQuery(types = push))
+   val pushUnread = inbox.fetchUnreadCount(push)
    ```
 </details>
 
@@ -1426,7 +1440,7 @@ Read and archived state are independent, and are stored on the device only. Use 
 </details>
 
 `Klaviyo.resetProfile()` clears the inbox (see [Reset Profile](#reset-profile)). `clearAll()` removes the current
-company's messages without resetting the profile.
+company's messages of the given `types` (every type by default) without resetting the profile.
 
 ### Observing Changes
 `Klaviyo.mobileInbox.changes` is a `Flow<Unit>` that emits when a push is captured, a message's state changes,

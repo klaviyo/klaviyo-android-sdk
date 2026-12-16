@@ -19,7 +19,8 @@ internal class KlaviyoMobileInboxProvider : MobileInboxProvider {
 
         override suspend fun fetchPage(query: InboxQuery): InboxPage = repository.fetchPage(query)
 
-        override suspend fun fetchUnreadCount(): Int = repository.fetchUnreadCount()
+        override suspend fun fetchUnreadCount(types: Set<InboxMessageType>?): Int =
+            repository.fetchUnreadCount(types)
 
         override suspend fun updateMessageState(
             messageId: String,
@@ -59,7 +60,8 @@ internal class KlaviyoMobileInboxProvider : MobileInboxProvider {
             messageIds: List<String>
         ): Int = repository.updateMessageState(change, messageIds)
 
-        override suspend fun clearAll(): Int = repository.clearCurrentCompany()
+        override suspend fun clearAll(types: Set<InboxMessageType>?): Int =
+            repository.clearCurrentCompany(types)
     }
 
     private val repository: InboxRepository get() = Registry.get()

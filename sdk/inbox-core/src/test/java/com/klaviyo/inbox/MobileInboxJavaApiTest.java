@@ -1,8 +1,12 @@
 package com.klaviyo.inbox;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.Test;
 
 /**
@@ -22,6 +26,13 @@ public class MobileInboxJavaApiTest {
         assertEquals(InboxReadFilter.UNREAD, filtered.getReadFilter());
         assertEquals(InboxArchiveFilter.ARCHIVED, filtered.getArchiveFilter());
         assertEquals(InboxArchiveFilter.ACTIVE, new InboxQuery().getArchiveFilter());
+        assertNull(new InboxQuery().getTypes());
+
+        java.util.Set<InboxMessageType> push = java.util.Collections.singleton(InboxMessageType.PUSH);
+        InboxQuery typed = new InboxQuery(
+            10, null, InboxReadFilter.ALL, InboxArchiveFilter.ACTIVE, push
+        );
+        assertEquals(push, typed.getTypes());
     }
 
     @Test
@@ -33,6 +44,15 @@ public class MobileInboxJavaApiTest {
 
         assertEquals(InboxReadFilter.ALL, InboxFilter.ALL_MESSAGES.getReadFilter());
         assertEquals(InboxArchiveFilter.ALL, InboxFilter.ALL_MESSAGES.getArchiveFilter());
+        assertNull(InboxFilter.ALL_MESSAGES.getTypes());
+    }
+
+    @Test
+    public void filterIsBuiltWithTypes() {
+        java.util.Set<InboxMessageType> push = java.util.Collections.singleton(InboxMessageType.PUSH);
+        InboxFilter filter = InboxFilter.where(InboxReadFilter.UNREAD, InboxArchiveFilter.ACTIVE, push);
+        assertEquals(push, filter.getTypes());
+        assertNull(InboxFilter.where(InboxReadFilter.UNREAD, InboxArchiveFilter.ACTIVE).getTypes());
     }
 
     @Test
@@ -48,6 +68,7 @@ public class MobileInboxJavaApiTest {
             KlaviyoInbox.fetchPage(page);
             KlaviyoInbox.fetchPage(new InboxQuery(), page);
             KlaviyoInbox.fetchUnreadCount(count);
+            KlaviyoInbox.fetchUnreadCount(java.util.Collections.singleton(InboxMessageType.PUSH), count);
             KlaviyoInbox.updateMessageState("tm-1", InboxStateChange.MARK_READ, update);
             KlaviyoInbox.updateMessageState(InboxStateChange.MARK_READ, InboxFilter.ALL_MESSAGES, count);
             KlaviyoInbox.updateMessageState(
@@ -56,6 +77,7 @@ public class MobileInboxJavaApiTest {
                 count
             );
             KlaviyoInbox.clearAll(clear);
+            KlaviyoInbox.clearAll(java.util.Collections.singleton(InboxMessageType.PUSH), clear);
             KlaviyoInbox.addChangeListener(listener);
             KlaviyoInbox.removeChangeListener(listener);
         };
@@ -122,6 +144,33 @@ public class MobileInboxJavaApiTest {
         InboxContent unknown = new InboxContent.Unknown("coupon", "{}");
         assertEquals(InboxMessageType.UNKNOWN, unknown.getType());
         assertEquals("coupon", ((InboxContent.Unknown) unknown).getRawType());
+    }
+
+    @Test
+    public void typesCannotBeChangedAfterTheQueryOrFilterIsBuilt() {
+        Set<InboxMessageType> types = new HashSet<>();
+        types.add(InboxMessageType.PUSH);
+        InboxQuery query = new InboxQuery(20, null, InboxReadFilter.ALL, InboxArchiveFilter.ACTIVE, types);
+        InboxFilter filter = InboxFilter.where(InboxReadFilter.ALL, InboxArchiveFilter.ALL, types);
+
+        // Changing the original set does not change either
+        types.add(InboxMessageType.UNKNOWN);
+        assertEquals(1, query.getTypes().size());
+        assertEquals(1, filter.getTypes().size());
+
+        // The returned sets reject changes
+        try {
+            query.getTypes().clear();
+            fail("The query's types must not be modifiable");
+        } catch (UnsupportedOperationException expected) {
+            assertEquals(1, query.getTypes().size());
+        }
+        try {
+            filter.getTypes().clear();
+            fail("The filter's types must not be modifiable");
+        } catch (UnsupportedOperationException expected) {
+            assertEquals(1, filter.getTypes().size());
+        }
     }
 
     @Test

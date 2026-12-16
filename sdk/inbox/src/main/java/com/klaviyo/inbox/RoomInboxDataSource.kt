@@ -79,6 +79,8 @@ internal class RoomInboxDataSource(
             query.after?.id,
             query.isRead,
             query.isArchived,
+            query.types.named,
+            query.types.includeUnknown,
             limit = query.pageSize + 1
         )
         return InboxRecordPage(rows.take(query.pageSize), hasMore = rows.size > query.pageSize)
@@ -87,8 +89,16 @@ internal class RoomInboxDataSource(
     override suspend fun fetchMessage(companyId: String, messageId: String): InboxMessageEntity? =
         if (storeExists()) dao().get(messageId)?.takeIf { it.companyId == companyId } else null
 
-    override suspend fun countUnread(companyId: String): Int =
-        if (storeExists()) dao().countUnread(companyId) else 0
+    override suspend fun countUnread(companyId: String, types: InboxTypeScope): Int =
+        if (storeExists()) {
+            dao().countUnread(
+                companyId,
+                types.named,
+                types.includeUnknown
+            )
+        } else {
+            0
+        }
 
     override suspend fun updateState(
         companyId: String,
@@ -109,10 +119,11 @@ internal class RoomInboxDataSource(
         change: InboxStateChange,
         isRead: Boolean?,
         isArchived: Boolean?,
+        types: InboxTypeScope,
         updatedAt: Long
     ): Int {
         if (!storeExists()) return 0
-        return dao().updateStateWhere(companyId, change, isRead, isArchived, updatedAt)
+        return dao().updateStateWhere(companyId, change, isRead, isArchived, types, updatedAt)
             .also { if (it > 0) changeSignal.tryEmit(Unit) }
     }
 
@@ -129,6 +140,16 @@ internal class RoomInboxDataSource(
 
     override suspend fun clearByCompanyId(companyId: String): Int {
         val removed = dao().deleteByCompanyId(companyId)
+        if (removed > 0) changeSignal.tryEmit(Unit)
+        return removed
+    }
+
+    override suspend fun clearByCompanyIdAndTypes(companyId: String, types: InboxTypeScope): Int {
+        val removed = dao().deleteByCompanyIdAndTypes(
+            companyId,
+            types.named,
+            types.includeUnknown
+        )
         if (removed > 0) changeSignal.tryEmit(Unit)
         return removed
     }
