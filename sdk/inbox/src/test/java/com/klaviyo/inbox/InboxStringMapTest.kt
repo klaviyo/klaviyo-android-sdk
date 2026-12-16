@@ -18,6 +18,9 @@ import org.junit.Test
  * | `{"b":2,"a":{"d":1,"c":true}}` | `{"a":{"c":true,"d":1},"b":2}` |
  * | `[3,{"b":1,"a":2},"x"]` | `[3,{"a":2,"b":1},"x"]` |
  * | `null` | left out |
+ * | `{"a10":1,"a2":2,"B":3,"b":4}` | the same text: keys in UTF-16 order |
+ * | `"a/b"` nested | `"a/b"`: a slash is not escaped |
+ * | `1e21` | `1000000000000000000000` |
  */
 internal class InboxStringMapTest {
 
@@ -72,6 +75,58 @@ internal class InboxStringMapTest {
         assertEquals(
             mapOf("o" to """{"q":"say \"hi\""}"""),
             textOf("""{"o":{"q":"say \"hi\""}}""")
+        )
+    }
+
+    @Test
+    fun `nested keys are in UTF-16 order, not numeric or case-insensitive order`() {
+        assertEquals(
+            mapOf("o" to """{"B":3,"a10":1,"a2":2,"b":4}"""),
+            textOf("""{"o":{"a2":2,"b":4,"a10":1,"B":3}}""")
+        )
+    }
+
+    @Test
+    fun `a slash is written as it is`() {
+        assertEquals(
+            mapOf("o" to """{"url":"https://x.com/a"}"""),
+            textOf("""{"o":{"url":"https:\/\/x.com\/a"}}""")
+        )
+    }
+
+    @Test
+    fun `non-ASCII text and DEL are written as they are`() {
+        assertEquals(
+            mapOf("o" to "{\"s\":\"é€\u2028\u007f\"}"),
+            textOf("""{"o":{"s":"é€\u2028\u007f"}}""")
+        )
+    }
+
+    @Test
+    fun `control characters are escaped`() {
+        assertEquals(
+            mapOf("o" to """["\u0001\b\f\n\r\t\u001f"]"""),
+            textOf("""{"o":["\u0001\b\f\n\r\t\u001f"]}""")
+        )
+    }
+
+    @Test
+    fun `a backslash is escaped`() {
+        assertEquals(mapOf("o" to """["a\\b"]"""), textOf("""{"o":["a\\b"]}"""))
+    }
+
+    @Test
+    fun `a number is plain decimal text with no exponent`() {
+        assertEquals(
+            mapOf(
+                "big" to "1000000000000000000000",
+                "small" to "0.0000001",
+                "tenth" to "0.1",
+                "o" to """[1000000000000000000000,0.0000001,0.1,-2.5,3]"""
+            ),
+            textOf(
+                """{"big":1e21,"small":1.0E-7,"tenth":0.1,"o":[1e21,1.0E-7,0.1,-2.5,3.0]}"""
+            )
         )
     }
 }
