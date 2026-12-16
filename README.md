@@ -1416,7 +1416,7 @@ describe the same messages.
        InboxFilter.where(InboxReadFilter.UNREAD, InboxArchiveFilter.ACTIVE, push)
    )
    inbox.clearAll(push)
-   inbox.clearAll() // acts on every message type, including UNKNOWN
+   // inbox.clearAll() would act on every message type, including UNKNOWN
    ```
 </details>
 
