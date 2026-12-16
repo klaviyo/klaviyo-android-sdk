@@ -5,6 +5,8 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.klaviyo.core.Registry
+import kotlinx.coroutines.CancellationException
 
 @Dao
 internal abstract class InboxMessageDao {
@@ -32,15 +34,40 @@ internal abstract class InboxMessageDao {
     abstract suspend fun trim(companyId: String, limit: Int): Int
 
     /**
-     * Stores the message unless its ID is already present, then trims the company to [limit]
+     * Stores the message unless its ID is already present, then removes every message that has
+     * expired at [now] and trims the company to [limit]. Removing the expired ones first means they
+     * never count against the limit, so a push that arrives already expired cannot push out a live
+     * message.
+     *
+     * The insert commits on its own, before the removal and the trim, so a failure of either
+     * cannot lose the capture: SQLite rolls back a whole transaction for some failures, such as a
+     * full disk. The failure is logged. When the removal fails the trim is skipped, because expired
+     * messages would still count against [limit] and could push out a live one. The queries leave
+     * out expired messages anyway, and the next capture removes and trims again.
      *
      * @return True when the message was stored, false when it was a duplicate
      */
-    @Transaction
-    open suspend fun insertAndTrim(message: InboxMessageEntity, limit: Int): Boolean {
+    open suspend fun insertAndTrim(message: InboxMessageEntity, limit: Int, now: Long): Boolean {
         val inserted = insert(message) != IGNORED_ROW_ID
-        if (inserted) trim(message.companyId, limit)
+        if (inserted &&
+            bestEffort("remove expired messages") { deleteExpired(now) }
+        ) {
+            bestEffort("trim the inbox") { trim(message.companyId, limit) }
+        }
         return inserted
+    }
+
+    /**
+     * @return True when [block] completed, false when it failed and the failure was logged
+     */
+    private suspend fun bestEffort(action: String, block: suspend () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Registry.log.warning("Mobile Inbox could not $action", e)
+        false
     }
 
     @Query("SELECT * FROM ${InboxMessageEntity.TABLE_NAME} WHERE id = :id")
@@ -61,7 +88,7 @@ internal abstract class InboxMessageDao {
     /**
      * One page of the company's messages, newest first by send time. A null [afterSentAt]
      * starts at the newest message. A null [isRead] or [isArchived] matches either state. The type
-     * arguments are described on [TYPE_PREDICATE].
+     * arguments are described on [TYPE_PREDICATE]. A message that has expired at [now] is left out.
      *
      * Pages by keyset on (sentAt, id), the order the index and retention use, so a
      * message captured or removed between pages never shifts the page boundary.
@@ -77,6 +104,7 @@ internal abstract class InboxMessageDao {
             AND (:isRead IS NULL OR isRead = :isRead)
             AND (:isArchived IS NULL OR isArchived = :isArchived)
             AND ($TYPE_PREDICATE)
+            AND ($UNEXPIRED_PREDICATE)
         ORDER BY sentAt DESC, id DESC
         LIMIT :limit
         """
@@ -89,6 +117,7 @@ internal abstract class InboxMessageDao {
         isArchived: Boolean?,
         types: List<String>,
         includeUnknown: Boolean,
+        now: Long,
         limit: Int
     ): List<InboxMessageEntity>
 
@@ -105,13 +134,15 @@ internal abstract class InboxMessageDao {
         SET isRead = :isRead, updatedAt = :updatedAt
         WHERE companyId = :companyId AND isRead != :isRead
             AND id IN (:ids)
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     protected abstract suspend fun setReadForIds(
         companyId: String,
         isRead: Boolean,
         ids: List<String>,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int
 
     /**
@@ -127,30 +158,34 @@ internal abstract class InboxMessageDao {
         SET isArchived = :isArchived, updatedAt = :updatedAt
         WHERE companyId = :companyId AND isArchived != :isArchived
             AND id IN (:ids)
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     protected abstract suspend fun setArchivedForIds(
         companyId: String,
         isArchived: Boolean,
         ids: List<String>,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int
 
     /**
-     * The company's messages of the given types that are neither read nor archived. The type
-     * arguments are described on [TYPE_PREDICATE].
+     * The company's messages of the given types that are neither read nor archived and have not
+     * expired at [now]. The type arguments are described on [TYPE_PREDICATE].
      */
     @Query(
         """
         SELECT COUNT(*) FROM ${InboxMessageEntity.TABLE_NAME}
         WHERE companyId = :companyId AND isRead = 0 AND isArchived = 0
             AND ($TYPE_PREDICATE)
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     abstract suspend fun countUnread(
         companyId: String,
         types: List<String>,
-        includeUnknown: Boolean
+        includeUnknown: Boolean,
+        now: Long
     ): Int
 
     @Query(
@@ -158,13 +193,15 @@ internal abstract class InboxMessageDao {
         UPDATE ${InboxMessageEntity.TABLE_NAME}
         SET isRead = :isRead, updatedAt = :updatedAt
         WHERE companyId = :companyId AND id = :id AND isRead != :isRead
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     protected abstract suspend fun setRead(
         companyId: String,
         id: String,
         isRead: Boolean,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int
 
     @Query(
@@ -173,20 +210,22 @@ internal abstract class InboxMessageDao {
         SET isArchived = :isArchived, updatedAt = :updatedAt
         WHERE companyId = :companyId AND id = :id
             AND isArchived != :isArchived
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     protected abstract suspend fun setArchived(
         companyId: String,
         id: String,
         isArchived: Boolean,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int
 
     /**
      * Sets the company's messages that match [matchRead] and [matchArchived] to [isRead], stamping
      * [updatedAt] on the ones that change. A null [matchRead] or [matchArchived] matches either
      * state. A message already at [isRead] is not matched, so it keeps its timestamp. The type
-     * arguments are described on [TYPE_PREDICATE].
+     * arguments are described on [TYPE_PREDICATE]. A message that has expired at [now] is left alone.
      *
      * @return How many messages changed
      */
@@ -198,6 +237,7 @@ internal abstract class InboxMessageDao {
             AND (:matchRead IS NULL OR isRead = :matchRead)
             AND (:matchArchived IS NULL OR isArchived = :matchArchived)
             AND ($TYPE_PREDICATE)
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     abstract suspend fun setReadWhere(
@@ -207,14 +247,16 @@ internal abstract class InboxMessageDao {
         matchArchived: Boolean?,
         types: List<String>,
         includeUnknown: Boolean,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int
 
     /**
      * Sets the company's messages that match [matchRead] and [matchArchived] to [isArchived],
      * stamping [updatedAt] on the ones that change. A null [matchRead] or [matchArchived] matches
      * either state. A message already at [isArchived] is not matched, so it keeps its timestamp.
-     * The type arguments are described on [TYPE_PREDICATE].
+     * The type arguments are described on [TYPE_PREDICATE]. A message that has expired at [now] is
+     * left alone.
      *
      * @return How many messages changed
      */
@@ -226,6 +268,7 @@ internal abstract class InboxMessageDao {
             AND (:matchRead IS NULL OR isRead = :matchRead)
             AND (:matchArchived IS NULL OR isArchived = :matchArchived)
             AND ($TYPE_PREDICATE)
+            AND ($UNEXPIRED_PREDICATE)
         """
     )
     abstract suspend fun setArchivedWhere(
@@ -235,21 +278,24 @@ internal abstract class InboxMessageDao {
         matchArchived: Boolean?,
         types: List<String>,
         includeUnknown: Boolean,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int
 
     @Query(
         """
         SELECT COUNT(*) FROM ${InboxMessageEntity.TABLE_NAME}
-        WHERE companyId = :companyId AND id = :id
+        WHERE companyId = :companyId AND id = :id AND ($UNEXPIRED_PREDICATE)
         """
     )
-    protected abstract suspend fun count(companyId: String, id: String): Int
+    protected abstract suspend fun count(companyId: String, id: String, now: Long): Int
 
     /**
      * Applies [change] to the company's message, stamping
      * [InboxMessageEntity.updatedAt] only when the change alters it, so a repeat of the same
      * change leaves the row and its timestamp alone.
+     *
+     * A message that has expired at [now] counts as absent.
      *
      * @return Whether the change altered the message, left it as it was, or the company has no
      *  such message
@@ -259,17 +305,18 @@ internal abstract class InboxMessageDao {
         companyId: String,
         id: String,
         change: InboxStateChange,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): InboxStateUpdate {
         val altered = when (change) {
-            InboxStateChange.MARK_READ -> setRead(companyId, id, true, updatedAt)
-            InboxStateChange.MARK_UNREAD -> setRead(companyId, id, false, updatedAt)
-            InboxStateChange.ARCHIVE -> setArchived(companyId, id, true, updatedAt)
-            InboxStateChange.UNARCHIVE -> setArchived(companyId, id, false, updatedAt)
+            InboxStateChange.MARK_READ -> setRead(companyId, id, true, updatedAt, now)
+            InboxStateChange.MARK_UNREAD -> setRead(companyId, id, false, updatedAt, now)
+            InboxStateChange.ARCHIVE -> setArchived(companyId, id, true, updatedAt, now)
+            InboxStateChange.UNARCHIVE -> setArchived(companyId, id, false, updatedAt, now)
         }
         return when {
             altered > 0 -> InboxStateUpdate.ALTERED
-            count(companyId, id) > 0 -> InboxStateUpdate.UNCHANGED
+            count(companyId, id, now) > 0 -> InboxStateUpdate.UNCHANGED
             else -> InboxStateUpdate.NOT_FOUND
         }
     }
@@ -286,7 +333,8 @@ internal abstract class InboxMessageDao {
         matchRead: Boolean?,
         matchArchived: Boolean?,
         scope: InboxTypeScope,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int = with(scope) {
         when (change) {
             InboxStateChange.MARK_READ ->
@@ -297,7 +345,8 @@ internal abstract class InboxMessageDao {
                     matchArchived,
                     named,
                     includeUnknown,
-                    updatedAt
+                    updatedAt,
+                    now
                 )
             InboxStateChange.MARK_UNREAD ->
                 setReadWhere(
@@ -307,7 +356,8 @@ internal abstract class InboxMessageDao {
                     matchArchived,
                     named,
                     includeUnknown,
-                    updatedAt
+                    updatedAt,
+                    now
                 )
             InboxStateChange.ARCHIVE ->
                 setArchivedWhere(
@@ -317,7 +367,8 @@ internal abstract class InboxMessageDao {
                     matchArchived,
                     named,
                     includeUnknown,
-                    updatedAt
+                    updatedAt,
+                    now
                 )
             InboxStateChange.UNARCHIVE ->
                 setArchivedWhere(
@@ -327,7 +378,8 @@ internal abstract class InboxMessageDao {
                     matchArchived,
                     named,
                     includeUnknown,
-                    updatedAt
+                    updatedAt,
+                    now
                 )
         }
     }
@@ -345,35 +397,55 @@ internal abstract class InboxMessageDao {
         companyId: String,
         change: InboxStateChange,
         ids: List<String>,
-        updatedAt: Long
+        updatedAt: Long,
+        now: Long
     ): Int = ids.distinct().chunked(MAX_IDS_PER_STATEMENT).sumOf { ids ->
         when (change) {
-            InboxStateChange.MARK_READ -> setReadForIds(companyId, true, ids, updatedAt)
-            InboxStateChange.MARK_UNREAD -> setReadForIds(companyId, false, ids, updatedAt)
-            InboxStateChange.ARCHIVE -> setArchivedForIds(companyId, true, ids, updatedAt)
-            InboxStateChange.UNARCHIVE -> setArchivedForIds(companyId, false, ids, updatedAt)
+            InboxStateChange.MARK_READ -> setReadForIds(companyId, true, ids, updatedAt, now)
+            InboxStateChange.MARK_UNREAD -> setReadForIds(companyId, false, ids, updatedAt, now)
+            InboxStateChange.ARCHIVE -> setArchivedForIds(companyId, true, ids, updatedAt, now)
+            InboxStateChange.UNARCHIVE -> setArchivedForIds(companyId, false, ids, updatedAt, now)
         }
     }
 
-    @Query("DELETE FROM ${InboxMessageEntity.TABLE_NAME} WHERE companyId = :companyId")
-    abstract suspend fun deleteByCompanyId(companyId: String): Int
-
     /**
-     * Removes the company's messages of the given types. The type arguments are described on
-     * [TYPE_PREDICATE].
+     * Removes every message that has expired at [now], whatever its company or type. A message
+     * expires when its `expiresAt` is set and at or before [now]. A null `expiresAt` never expires.
+     *
+     * No index covers `expiresAt`: retention keeps each company to its newest 100 messages, so the
+     * table is small enough that the scan costs less than maintaining an index on every write.
      *
      * @return How many messages were removed
      */
     @Query(
         """
         DELETE FROM ${InboxMessageEntity.TABLE_NAME}
-        WHERE companyId = :companyId AND ($TYPE_PREDICATE)
+        WHERE expiresAt IS NOT NULL AND expiresAt <= :now
+        """
+    )
+    abstract suspend fun deleteExpired(now: Long): Int
+
+    @Query("DELETE FROM ${InboxMessageEntity.TABLE_NAME} WHERE companyId = :companyId")
+    abstract suspend fun deleteByCompanyId(companyId: String): Int
+
+    /**
+     * Removes the company's messages of the given types that have not expired at [now]. The type
+     * arguments are described on [TYPE_PREDICATE]. A message that has expired is left for the purge,
+     * so it is not part of the count.
+     *
+     * @return How many messages were removed
+     */
+    @Query(
+        """
+        DELETE FROM ${InboxMessageEntity.TABLE_NAME}
+        WHERE companyId = :companyId AND ($TYPE_PREDICATE) AND ($UNEXPIRED_PREDICATE)
         """
     )
     abstract suspend fun deleteByCompanyIdAndTypes(
         companyId: String,
         types: List<String>,
-        includeUnknown: Boolean
+        includeUnknown: Boolean,
+        now: Long
     ): Int
 
     @Query("DELETE FROM ${InboxMessageEntity.TABLE_NAME}")
@@ -381,6 +453,11 @@ internal abstract class InboxMessageDao {
 
     companion object {
         const val IGNORED_ROW_ID = -1L
+
+        /**
+         * Matches a row that has not expired at `:now`. A null `expiresAt` never expires.
+         */
+        const val UNEXPIRED_PREDICATE = """expiresAt IS NULL OR expiresAt > :now"""
 
         /**
          * The type strings the SDK has a case for, as SQL, for the rows that `includeUnknown`

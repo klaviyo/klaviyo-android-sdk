@@ -48,6 +48,8 @@ internal class KlaviyoInboxRepository(
         val companyId = currentCompanyId() ?: return 0
         val scope = InboxTypeScope.of(types)
         return storeCall("clear the current company's messages") {
+            // Every host-facing clear skips a message that has expired but is not purged yet, so
+            // the count matches what the host could see. Only a profile reset removes everything.
             resetGate().withCurrentInbox { dataSource.clearByCompanyIdAndTypes(companyId, scope) }
         }
     }

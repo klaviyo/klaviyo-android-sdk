@@ -126,7 +126,7 @@ internal class KlaviyoInboxRepositoryTest : BaseTest() {
             coEvery { dataSource.clearByCompanyIdAndTypes(any(), any()) } returns 2
 
             assertEquals(2, repository.clearCurrentCompany())
-            coVerify { dataSource.clearByCompanyIdAndTypes(API_KEY, InboxTypeScope.ALL) }
+            coVerify { dataSource.clearByCompanyIdAndTypes(API_KEY, match { it.matchesAll }) }
             coVerify(exactly = 0) { dataSource.clearAll() }
         }
 

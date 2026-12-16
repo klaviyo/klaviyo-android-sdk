@@ -26,7 +26,8 @@ class InboxProviderInstrumentedTest {
 
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     private val databaseName = "inbox-provider-test-${UUID.randomUUID()}.db"
-    private val dataSource = RoomInboxDataSource(context, databaseName)
+    private var clockMillis = 10_000L
+    private val dataSource = RoomInboxDataSource(context, databaseName, now = { clockMillis })
 
     @Before
     fun setup() {
@@ -109,6 +110,18 @@ class InboxProviderInstrumentedTest {
                 .fetchPage(InboxQuery(archiveFilter = InboxArchiveFilter.ALL))
                 .messages.map { it.id }
         )
+    }
+
+    @Test
+    fun clearAllDoesNotCountAMessageThatExpiredAfterTheStoreWasOpened() = runBlocking {
+        dataSource.insert(message("soon", COMPANY).copy(expiresAt = 10_500L), LIMIT)
+        dataSource.insert(message("live", COMPANY), LIMIT)
+        assertEquals(2, Klaviyo.mobileInbox.fetchUnreadCount())
+
+        // The store is open and no read has run since the message expired, so nothing has purged it
+        clockMillis = 10_500L
+
+        assertEquals(1, Klaviyo.mobileInbox.clearAll())
     }
 
     @Test

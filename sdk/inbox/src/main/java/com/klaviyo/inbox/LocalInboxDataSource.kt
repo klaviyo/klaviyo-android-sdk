@@ -3,8 +3,16 @@ package com.klaviyo.inbox
 import kotlinx.coroutines.flow.Flow
 
 /**
- * The on-device inbox store. Enforces deduplication and retention so every caller gets the same
- * behavior.
+ * The on-device inbox store. Enforces deduplication, retention and expiry so every caller gets the
+ * same behavior.
+ *
+ * A message expires when its `expiresAt` is set and at or before the current time. Expired messages
+ * are deleted when the store opens, when a push is stored, and before a page, a read or
+ * change by ID, an unread count or a bulk state change. A message that expires between those deletes is still never returned, counted
+ * or changed, whether it is read by ID, in a page, or changed by ID, in bulk or by a scoped clear.
+ * Only [clearByCompanyId] and [clearAll], which reset a profile, remove a message whether or not it
+ * has expired. A message with no `expiresAt` never expires. Deleting expired messages emits
+ * [changes] like any other removal.
  */
 internal interface LocalInboxDataSource {
     /**
@@ -21,7 +29,8 @@ internal interface LocalInboxDataSource {
 
     /**
      * Store [message] unless a message with the same ID is already stored, then trim the
-     * message's company to the newest [retentionLimit] messages, in one transaction.
+     * message's company to the newest [retentionLimit] messages, in one transaction. Expired
+     * messages are removed before the trim, so they never count against the limit.
      */
     suspend fun insert(message: InboxMessageEntity, retentionLimit: Int): InboxInsertResult
 
@@ -101,7 +110,8 @@ internal interface LocalInboxDataSource {
 
     /**
      * Remove [companyId]'s messages of [types] and emit once when it removed any. Other types and
-     * other companies' messages stay.
+     * other companies' messages stay. A message that has expired is not part of the count, since
+     * the next purge removes it.
      *
      * @return How many messages were removed
      */
