@@ -2,8 +2,6 @@
 name: Documentation Bot
 
 on:
-  release:
-    types: [released]
   workflow_dispatch:
     inputs:
       slack_thread_ts:
@@ -31,7 +29,6 @@ jobs:
       pages: read
     env:
       CI_COMMIT_MESSAGE: Generated docs for ${{ github.sha }}
-      GH_TOKEN: ${{ secrets.GH_ACTION_ACCESS_TOKEN }}
 
     steps:
       - name: Record commit
@@ -53,6 +50,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Create klaviyo-mage token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.MAGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.MAGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Checkout documentation branch
         id: docs_checkout
         uses: actions/checkout@v7
@@ -60,14 +65,15 @@ jobs:
           ref: documentation
           path: docs-branch
           fetch-depth: 1
-          token: ${{ secrets.GH_ACTION_ACCESS_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
 
       - name: Git config
         id: gitconfig
         working-directory: docs-branch
         run: |
-          git config user.name github-actions
-          git config user.email github-actions@github.com
+          git config user.name 'klaviyo-mage[bot]'
+          git config user.email '367056990+klaviyo-mage[bot]@users.noreply.github.com'
 
       - name: Announce docs publish on Slack
         id: slack_start
@@ -104,6 +110,8 @@ jobs:
 
       - name: Copy generated docs to documentation branch
         id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(grep -oP '(?<=<string name="klaviyo_sdk_version_override">)[^<]+' sdk/core/src/main/res/values/strings.xml)
           if [ -z "$version" ] || [ ! -d "docs/$version" ]; then
@@ -130,6 +138,8 @@ jobs:
       - name: Commit and push documentation
         id: push
         working-directory: docs-branch
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           git add ./docs
           if git diff --cached --quiet; then
@@ -139,7 +149,7 @@ jobs:
           fi
 
           git commit -m "${{ env.CI_COMMIT_MESSAGE }}"
-          git push origin HEAD:documentation
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:documentation
           echo "pushed=true" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -198,6 +208,7 @@ jobs:
             {
               jdk: "Set up JDK 17",
               checkout: "Checkout code",
+              "app-token": "Create klaviyo-mage token",
               docs_checkout: "Checkout documentation branch",
               gitconfig: "Git config",
               seed: "Copy published docs into build",
@@ -231,7 +242,7 @@ jobs:
           elif [ "$JOB_STATUS" == "failure" ]; then
             status=failure
             title="Android SDK \`$VERSION\` docs failed"
-            body="Failed at $FAILED_STEP. Common issue: check whether \`GH_ACTION_ACCESS_TOKEN\` has expired."
+            body="Failed at $FAILED_STEP. Common issue: check the \`klaviyo-mage\` GitHub App secrets (\`MAGE_APP_CLIENT_ID\`, \`MAGE_APP_PRIVATE_KEY\`)."
           elif [ "$PUSHED" == "true" ] && [ "$PAGES" == "built" ]; then
             status=success
             title="Android SDK \`$VERSION\` docs live on GitHub Pages"
