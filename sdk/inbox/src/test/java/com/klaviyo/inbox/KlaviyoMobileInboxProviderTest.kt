@@ -64,7 +64,7 @@ internal class KlaviyoMobileInboxProviderTest : BaseTest() {
 
         KlaviyoMobileInboxProvider().mobileInbox.trackMessageClick(message)
 
-        assertEquals("Clicked App Inbox Message", captured.captured.metric.name)
+        assertEquals("Clicked Inbox Message", captured.captured.metric.name)
         assertEquals("klaviyo", captured.captured.metric.service)
         confirmVerified(repository)
     }
@@ -81,7 +81,7 @@ internal class KlaviyoMobileInboxProviderTest : BaseTest() {
 
         assertTrue(KlaviyoMobileInboxProvider().mobileInbox.trackMessageClick("tm-7"))
 
-        assertEquals("Clicked App Inbox Message", captured.captured.metric.name)
+        assertEquals("Clicked Inbox Message", captured.captured.metric.name)
         assertEquals("klaviyo", captured.captured.metric.service)
     }
 

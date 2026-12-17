@@ -39,7 +39,7 @@ internal class InboxClickEventTest : BaseTest() {
     fun `the metric is branded under the klaviyo service`() {
         val event = buildInboxClickEvent(message, null)!!
 
-        assertEquals("Clicked App Inbox Message", event.metric.name)
+        assertEquals("Clicked Inbox Message", event.metric.name)
         assertEquals("klaviyo", event.metric.service)
     }
 
