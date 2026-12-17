@@ -117,11 +117,11 @@ The sample app serves as both a reference implementation and a testing tool for 
       ```kotlin
       // build.gradle.kts
       dependencies {
-          implementation("com.github.klaviyo.klaviyo-android-sdk:analytics:4.7.0")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.7.0")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:forms:4.7.0")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:location:4.7.0")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:inbox:4.7.0") // optional, see Mobile Inbox
+          implementation("com.github.klaviyo.klaviyo-android-sdk:analytics:4.8.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.8.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:forms:4.8.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:location:4.8.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:inbox:4.8.0") // optional, see Mobile Inbox
       }
       ```
    </details>
@@ -132,11 +132,11 @@ The sample app serves as both a reference implementation and a testing tool for 
       ```groovy
        // build.gradle
        dependencies {
-           implementation "com.github.klaviyo.klaviyo-android-sdk:analytics:4.7.0"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.7.0"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:forms:4.7.0"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:location:4.7.0"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:inbox:4.7.0" // optional, see Mobile Inbox
+           implementation "com.github.klaviyo.klaviyo-android-sdk:analytics:4.8.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.8.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:forms:4.8.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:location:4.8.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:inbox:4.8.0" // optional, see Mobile Inbox
        }
       ```
    </details>
