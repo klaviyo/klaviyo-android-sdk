@@ -24,6 +24,7 @@ internal object InboxPushNormalizer {
     private const val IMAGE_TYPE_KEY = "image_type"
     private const val BADGE_KEY = "notification_count"
     private const val EXPIRES_AT_KEY = "expires_at"
+    private const val MILLIS_PER_SECOND = 1000L
 
     private val THUMBNAIL_SCHEMES = setOf("http", "https")
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "gif", "webp")
@@ -93,9 +94,26 @@ internal object InboxPushNormalizer {
             thumbnailUrl = imageUrl?.takeIf { it.isThumbnail(mediaType) }?.toString(),
             sentAt = sentAt,
             attributionJson = tracking.toString(),
-            expiresAt = Registry.clock.parseRfc3339(data[EXPIRES_AT_KEY]),
+            expiresAt = parseExpiresAt(data[EXPIRES_AT_KEY]),
             contentJson = InboxContentCodec.encode(content)
         )
+    }
+
+    /**
+     * Reads the push's `expires_at` as an RFC 3339 timestamp, or as a whole number of epoch seconds,
+     * which is how Klaviyo's push service writes it.
+     *
+     * @return Epoch milliseconds, or null when the value is absent, not positive, not one of those
+     *  forms, or too large to convert
+     */
+    private fun parseExpiresAt(value: String?): Long? {
+        val trimmed = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val seconds = trimmed.toLongOrNull() ?: return Registry.clock.parseRfc3339(trimmed)
+        return if (seconds > 0 && seconds <= Long.MAX_VALUE / MILLIS_PER_SECOND) {
+            seconds * MILLIS_PER_SECOND
+        } else {
+            null
+        }
     }
 
     /**

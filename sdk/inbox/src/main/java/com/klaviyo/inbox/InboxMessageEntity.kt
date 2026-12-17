@@ -24,7 +24,8 @@ import androidx.room.PrimaryKey
  *  a push without a valid timestamp is not captured. It is the sort key.
  * @property attributionJson The full `_k` tracking object with the device push token removed
  * @property expiresAt When the message expires, in epoch milliseconds, from the push's
- *  `expires_at`. Null when the push has no valid value, which means it never expires.
+ *  `expires_at`, which is an RFC 3339 timestamp or a whole number of epoch seconds. Null when the
+ *  push has no valid value, which means it never expires.
  * @property updatedAt When the host last changed [isRead] or [isArchived], in epoch milliseconds.
  *  Null until the host changes one, so a captured message leaves it null and null means never
  *  changed. One value covers both states, so a later sync cannot tell which of the two changed

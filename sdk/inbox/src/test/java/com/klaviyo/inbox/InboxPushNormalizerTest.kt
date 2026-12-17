@@ -365,8 +365,14 @@ internal class InboxPushNormalizerTest : BaseTest() {
     }
 
     @Test
+    fun `expires_at in epoch seconds is stored as epoch milliseconds`() {
+        assertEquals(1_798_124_351_000L, expiresAtOf("1798124351"))
+        assertEquals(1_798_124_351_000L, expiresAtOf(" 1798124351 "))
+    }
+
+    @Test
     fun `a missing or unreadable expires_at stores no expiry and still captures the push`() {
-        listOf(null, "", "abc", "2026-12-24", "2026-12-24T14:59:11", "1798124351").forEach { value ->
+        listOf(null, "", "abc", "2026-12-24", "2026-12-24T14:59:11", "0", "-5", "1.5", "99999999999999999").forEach { value ->
             val entity = normalize(canonicalWith("expires_at" to value))
 
             assertEquals("value '$value'", TRANSMISSION_ID, entity?.id)

@@ -1306,7 +1306,7 @@ You are responsible for requesting runtime permission from users according to
 Mobile Inbox keeps the Klaviyo push notifications delivered to a device in an on-device inbox, so your app can
 show them in its own UI after the notification has left the system tray. The SDK captures each push, stores it
 locally (up to 100 messages per company, newest kept), and gives you the messages along with read and archived
-state. If the push carries an `expires_at` time, the SDK removes the message once that time has passed and never
+state. If the push carries an `expires_at` time, as an RFC 3339 timestamp or epoch seconds, the SDK removes the message once that time has passed and never
 returns it from a read or a count; a message without one stays until the newest-100 limit removes it. The SDK does not
 provide inbox UI, and it does not open a message's destination for you.
 
