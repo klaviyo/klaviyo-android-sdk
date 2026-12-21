@@ -165,12 +165,23 @@ jobs:
             Release|${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}
             Commit|${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
 
+      - name: Create klaviyo-mage token
+        id: app-token
+        if: success() && github.ref_type == 'tag' && !contains(github.ref_name, '-')
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.MAGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.MAGE_APP_PRIVATE_KEY }}
+          owner: klaviyo
+          repositories: klaviyo-android-test-app
+          permission-contents: write
+
       - name: Dispatch SDK bump to test app
         id: test_app_dispatch
         if: success() && github.ref_type == 'tag'
         continue-on-error: true
         env:
-          GH_TOKEN: ${{ secrets.X_REPO_PAT }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG_NAME: ${{ github.ref_name }}
         run: |
           if [[ ! "$TAG_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -244,6 +255,7 @@ jobs:
               checkout: "Checkout repository",
               version: "Determine Version Info",
               version_check: "Check release tag matches strings.xml version",
+              "app-token": "Create klaviyo-mage token",
               jitpack: "Build Artifacts on JitPack"
             } as $names
             | ([to_entries[] | select(.value.conclusion == "failure" or .value.conclusion == "cancelled")][0].key) as $key
