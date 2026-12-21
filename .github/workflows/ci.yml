@@ -24,7 +24,7 @@ jobs:
 
     strategy:
       matrix:
-        module: [ ':sdk:analytics', ':sdk:core', ':sdk:forms-core', ':sdk:forms', ':sdk:location-core', ':sdk:location', ':sdk:push-fcm' ]
+        module: [ ':sdk:analytics', ':sdk:core', ':sdk:forms-core', ':sdk:forms', ':sdk:location-core', ':sdk:location', ':sdk:inbox-core', ':sdk:inbox', ':sdk:push-fcm' ]
 
     steps:
       - uses: actions/checkout@v7
@@ -60,6 +60,17 @@ jobs:
       # Call Gradle to run Android Lint
       - name: Android Lint
         run: ./gradlew lintRelease --no-daemon
+
+      # Room writes the inbox schema while compiling. Any difference from the committed file means the
+      # entity changed without its exported schema, which the instrumented tests would only catch later.
+      - name: Inbox Room Schema Is Current
+        run: |
+          ./gradlew :sdk:inbox:kspDebugKotlin --rerun --no-daemon
+          if [ -n "$(git status --porcelain -- sdk/inbox/schemas)" ]; then
+            git diff -- sdk/inbox/schemas
+            echo "::error::sdk/inbox/schemas is out of date. Build :sdk:inbox and commit the exported schema."
+            exit 1
+          fi
 
   # Posts one Slack message when tests or lint fail on a master push
   notify:
