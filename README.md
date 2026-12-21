@@ -42,11 +42,18 @@ send them timely push notifications via [FCM (Firebase Cloud Messaging)](https:/
   - [In-App Forms Session Configuration](#in-app-forms-session-configuration)
   - [Unregistering from In-App Forms](#unregistering-from-in-app-forms)
   - [Personalized Forms Authentication](#personalized-forms-authentication)
+  - [Previewing Draft Forms on a Device](#previewing-draft-forms-on-a-device)
   - [Monitoring Form Lifecycle Events](#monitoring-form-lifecycle-events)
 - [Geofencing](#geofencing)
   - [Setup](#setup-2)
   - [Requesting Permissions](#requesting-permissions)
   - [Unregistering from Geofencing](#unregistering-from-geofencing)
+- [Mobile Inbox](#mobile-inbox)
+  - [Setup](#setup-3)
+  - [Fetching Messages](#fetching-messages)
+  - [Updating Message State](#updating-message-state)
+  - [Observing Changes](#observing-changes)
+  - [Tracking Clicks](#tracking-clicks)
 - [Deep Linking](#deep-linking)
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
@@ -63,6 +70,7 @@ demonstrates all the key features of the Klaviyo Android SDK, including:
 - Push notification setup and handling
 - In-App Forms integration
 - Geofencing integration
+- Mobile Inbox
 - Deep linking (custom URI schemes and universal tracking links)
 - UI for testing SDK functionality
 
@@ -109,10 +117,11 @@ The sample app serves as both a reference implementation and a testing tool for 
       ```kotlin
       // build.gradle.kts
       dependencies {
-          implementation("com.github.klaviyo.klaviyo-android-sdk:analytics:4.6.0")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.6.0")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:forms:4.6.0")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:location:4.6.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:analytics:4.8.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.8.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:forms:4.8.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:location:4.8.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:inbox:4.8.0") // optional, see Mobile Inbox
       }
       ```
    </details>
@@ -123,10 +132,11 @@ The sample app serves as both a reference implementation and a testing tool for 
       ```groovy
        // build.gradle
        dependencies {
-           implementation "com.github.klaviyo.klaviyo-android-sdk:analytics:4.6.0"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.6.0"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:forms:4.6.0"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:location:4.6.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:analytics:4.8.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.8.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:forms:4.8.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:location:4.8.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:inbox:4.8.0" // optional, see Mobile Inbox
        }
       ```
    </details>
@@ -292,9 +302,15 @@ Or individually with additive fluent setters:
 Either way, the SDK will group and batch API calls to improve performance.
 
 ### Reset Profile
-To start a _new_ profile (e.g. if a user logs out), either call `Klaviyo.resetProfile()`
-to clear the currently tracked profile identifiers, or use `Klaviyo.setProfile(profile)`
-to overwrite it with a new profile object.
+Call `Klaviyo.resetProfile()` when a user logs out or before switching users on a shared
+device. It clears the tracked profile identifiers and, when Mobile Inbox is installed,
+clears on-device Inbox messages for every company.
+
+`Klaviyo.setProfile(profile)` updates or replaces the tracked identifiers. It does not sign
+the user out or clear the Inbox. After resetting, use it with the incoming user's identifiers
+when they log in.
+
+If your app provides JWTs for personalized In-App Forms, resetting or replacing the profile invalidates the cached JWT. The SDK requests a fresh token when needed for an identified profile.
 
 <details open>
    <summary>Kotlin</summary>
@@ -356,6 +372,38 @@ phone number. When an identifier is provided, Klaviyo will merge the anonymous u
 > tokens are registered, set `automatic_push_token_forwarding="false"` and call
 > `Klaviyo.setPushToken(...)` yourself — see
 > [Option B — Manual integration](#option-b--manual-integration) below.
+
+#### Avoiding anonymous profiles
+
+If your app should never create a profile in Klaviyo until the user is known (email, phone number, or external ID), initialize the SDK as usual and hold back the calls below until after you call `setEmail`, `setPhoneNumber`, or `setExternalId`. This guidance was verified against SDK version 4.5.0.
+
+1. **Turn off automatic push token forwarding explicitly.** Leaving the key unset is not enough: depending on SDK version, the SDK still registers tokens automatically when it is absent. Set it to `false`:
+
+   ```xml
+   <meta-data
+       android:name="com.klaviyo.push.automatic_push_token_forwarding"
+       android:value="false" />
+   ```
+
+2. **Before identifying the user, do not call:**
+   - `Klaviyo.setPushToken(...)`
+   - `Klaviyo.createEvent(...)`
+   - `Klaviyo.setProfileAttribute(...)` or `Klaviyo.setProfile(...)` with no email, phone number, or external ID
+   - `Klaviyo.registerForInAppForms()`
+   - `Klaviyo.registerGeofencing()`
+   - `Klaviyo.handleUniversalTrackingLink(...)`
+3. **After identifying the user,** call `Klaviyo.setPushToken(...)` and register for forms and geofencing as normal. With forwarding off, your app is responsible for calling `setPushToken` again whenever FCM issues a new token.
+
+`Klaviyo.handlePush(...)` and `automatic_push_open_tracking` are safe to use at any time: Klaviyo attributes push opens to the profile the notification was sent to, without creating a new one.
+
+Things to keep in mind:
+
+- **Requests are tagged with identity when they are queued.** Calling `setEmail` later does not change requests that were already queued, and queued requests persist across app launches.
+- **Logout and switching users.** `resetProfile()` keeps the push token, and the next profile update after a reset registers it to a new anonymous profile, so don't call it on logout. Instead:
+  - On logout, stop making the calls listed above, and call `Klaviyo.unregisterFromInAppForms()` and `Klaviyo.unregisterGeofencing()`.
+  - On the next login, call `Klaviyo.setProfile(...)` with all of the new user's identifiers. When the identifiers differ, the SDK starts a fresh profile and sends the stored push token with the new identifiers in a single request. Calling `setEmail` on its own keeps the previous user's other identifiers.
+  - Until someone logs in again, the previous user's profile keeps this device's push token and can still receive pushes on it.
+- **Existing installs.** If an earlier version of your app already created anonymous profiles, those profiles stay in Klaviyo. A user who later logs in on the same device is merged into their identified profile; users who never log in remain anonymous and must be cleaned up in Klaviyo. Requests queued by the earlier version still send after the update, and users who do not update keep the old behavior.
 
 ## Event Tracking
 The SDK provides tools for tracking analytics events via the
@@ -1063,6 +1111,46 @@ The SDK does not time out your provider, so your code must:
 - **Fail fast.** If you cannot produce a token, for example when no user is signed in, call `onFailure` instead of waiting or retrying.
 - **Pass on the original network error.** The SDK retries after reconnect when it finds an `UnknownHostException` or a `SocketException` in the cause chain, so pass the original exception to `onFailure` or wrap it as the `cause`.
 
+### Previewing Draft Forms on a Device
+
+>  ℹ️ Previewing draft forms, by push or by preview link, is available in SDK version `4.7.0` and higher.
+
+You can preview a draft form on a device in two ways: send a push from the form editor, which is the
+preferred way, or scan the QR code and open the preview link.
+
+To send a push, open the form editor and choose **Preview on device** > **Send push**, then pick a
+saved test device. The device gets a notification, and tapping it opens the draft form in your app.
+This needs no code beyond the standard push setup (see [Push Notifications](#push-notifications)):
+`KlaviyoPushService` displays the notification, and `Klaviyo.handlePush(intent)` or automatic push
+open tracking (`automatic_push_open_tracking`) starts the preview when the notification is tapped.
+
+To use the QR code, open **Preview on device** in the form editor; it shows a QR code and a preview
+link for the draft form. The link is a deep link into your app with a
+`klaviyo-forms-preview` query parameter holding a short-lived preview token. Pass deep links to
+`handleFormsPreviewLink` before your own routing: it starts a preview session and returns `true` for
+a preview link, and returns `false`, changing nothing, for every other link. It works with custom
+schemes and App Links. If forms are registered, they restart in preview mode; if not, the preview
+starts when you call `registerForInAppForms`.
+
+Call `handleFormsPreviewLink` wherever you already route deep links (see
+[Deep Linking](#deep-linking)), before your own routing:
+
+```kotlin
+override fun onNewIntent(intent: Intent?) {
+    super.onNewIntent(intent)
+    if (Klaviyo.handleFormsPreviewLink(intent?.data)) return
+    // Your own deep link handling
+}
+```
+
+On a cold launch the link arrives via the intent in `onCreate`, so call it there too.
+
+You can also start a preview with a token directly using `Klaviyo.startFormsPreview(token)`, and end
+it with `Klaviyo.endFormsPreview()`. From Java, use `KlaviyoForms.handleFormsPreviewLink(uri)`,
+`KlaviyoForms.startFormsPreview(token)` and `KlaviyoForms.endFormsPreview()`.
+Preview tokens only read a saved draft and expire after 30 minutes. The SDK keeps them in memory
+only and never logs them.
+
 ### Monitoring Form Lifecycle Events
 
 > Form lifecycle events are available in SDK version 4.4.0 and higher. External URL CTA
@@ -1208,6 +1296,209 @@ You are responsible for requesting runtime permission from users according to
 > for guidance on requesting background location permission.
 
 **Note:** Unregistering removes all geofences from Android's location services and stops monitoring for permission changes.
+
+## Mobile Inbox
+
+> Mobile Inbox is available in SDK version `4.7.0` and higher.
+
+Mobile Inbox keeps the Klaviyo push notifications delivered to a device in an on-device inbox, so your app can
+show them in its own UI after the notification has left the system tray. The SDK captures each push, stores it
+locally (up to 100 messages per company, newest kept), and gives you the messages along with read and archived
+state. If the push carries an `expires_at` time, the SDK removes the message once that time has passed and never
+returns it from a read or a count; a message without one stays until the newest-100 limit removes it. The SDK does not
+provide inbox UI, and it does not open a message's destination for you.
+
+### Setup
+Add the `inbox` module to your dependencies (see [Installation](#installation)). There is no register call and no
+manifest change. The module starts capturing delivered Klaviyo pushes at app launch, and capture does not wait for
+`Klaviyo.initialize`. A push is captured only when its payload sets `send_to_inbox` to `true` or `1`.
+
+Capture runs when the SDK receives a Klaviyo push, before the notification is displayed, so it works with the
+default `KlaviyoPushService` and with a host-owned service (see [Advanced Setup](#advanced-setup)) that subclasses
+`KlaviyoPushService` and calls `super.onMessageReceived`, or calls `KlaviyoNotification(message).displayNotification(context)`.
+If you display Klaviyo notifications entirely yourself without either call, nothing reaches the SDK and the push is
+not captured.
+
+For a runnable reference, see the sample app's [Mobile Inbox screen](sample/src/main/java/com/klaviyo/sample/InboxActivity.kt)
+and its [view model](sample/src/main/java/com/klaviyo/sample/InboxViewModel.kt).
+
+> ⚠️ **Important**: Capture is best-effort. A push is not captured when:
+> - The payload does not set `send_to_inbox` to `true` or `1` (a missing, `false` or `0` value opts the push out of the inbox).
+> - Notifications are disabled for your app (Android 13+ `POST_NOTIFICATIONS` denied, or turned off in settings).
+>   The push can still arrive as a data message, but it is not added to the inbox, so the inbox can be missing
+>   messages the user never saw.
+> - The store write takes longer than one second. The notification is still displayed, and the write finishes in
+>   the background.
+
+The module ships its own consumer ProGuard/R8 rules, so no additional rules are needed.
+
+Reads and state changes cover the company the SDK was initialized with, so they return empty results until
+`Klaviyo.initialize` has run.
+
+### The Message Model
+Each message is an envelope plus typed content. The envelope holds what every message has: its title and body,
+destination, send time and read and archived state. The content holds what is specific to its type: a push carries
+its media, actions, custom data and badge, and `InboxContent.Unknown` stands in for a type this SDK version has no
+case for, so show its envelope title and body in a generic row. The `InboxMessage` and `InboxContent` reference
+documentation lists every field.
+
+### Fetching Messages
+`Klaviyo.mobileInbox.fetchPage` returns one page of messages, newest first. By default a page holds unarchived
+messages, read or unread. Use `InboxQuery` to set the page size (1-100, default 20) or filter by read and
+archived state, and pass `nextCursor` from one page into the next query to keep paging. Keep the same `read`, `archive`
+and `types` filters on every page of a walk: a cursor used with different filters throws `InboxException.InvalidCursor`.
+Kotlin calls are `suspend` functions that are safe to call from the main thread, and failures throw
+`InboxException`. `fetchUnreadCount` returns the count of unread, unarchived messages, which is what an inbox badge might show.
+
+<details open>
+   <summary>Kotlin</summary>
+
+   ```kotlin
+   import com.klaviyo.analytics.Klaviyo
+   import com.klaviyo.inbox.InboxQuery
+   import com.klaviyo.inbox.mobileInbox
+
+   val inbox = Klaviyo.mobileInbox
+
+   // First page of active messages, then the next one
+   val page = inbox.fetchPage(InboxQuery(pageSize = 20))
+   val nextPage = page.nextCursor?.let { inbox.fetchPage(InboxQuery(cursor = it)) }
+
+   val unread = inbox.fetchUnreadCount()
+   ```
+</details>
+
+<details>
+   <summary>Java</summary>
+
+   ```java
+   import com.klaviyo.inbox.InboxPage;
+   import com.klaviyo.inbox.InboxQuery;
+   import com.klaviyo.inbox.InboxResult;
+   import com.klaviyo.inbox.KlaviyoInbox;
+
+   // Callbacks run on the main thread
+   KlaviyoInbox.fetchPage(new InboxQuery(), result -> {
+       if (result instanceof InboxResult.Success) {
+           InboxPage page = ((InboxResult.Success<InboxPage>) result).getValue();
+       }
+   });
+   ```
+</details>
+
+#### Choosing Message Types
+Calls that read or change many messages take a `types` set: `InboxQuery(types = ...)`, `InboxFilter.where(read, archive, types)`,
+`fetchUnreadCount(types)` and `clearAll(types)`. The default, `null`, covers every type, including
+`InboxMessageType.UNKNOWN`, which holds messages of a type this SDK version has no case for. If your app only shows
+some types, pass `types`, for example `setOf(InboxMessageType.PUSH)`, so the page, the badge count and bulk changes
+describe the same messages.
+
+<details open>
+   <summary>Kotlin</summary>
+
+   ```kotlin
+   import com.klaviyo.inbox.InboxArchiveFilter
+   import com.klaviyo.inbox.InboxFilter
+   import com.klaviyo.inbox.InboxMessageType
+   import com.klaviyo.inbox.InboxQuery
+   import com.klaviyo.inbox.InboxReadFilter
+   import com.klaviyo.inbox.InboxStateChange
+
+   // Only the types this app can show
+   val push = setOf(InboxMessageType.PUSH)
+   val pushPage = inbox.fetchPage(InboxQuery(types = push))
+   val nextPushPage = pushPage.nextCursor?.let { inbox.fetchPage(InboxQuery(cursor = it, types = push)) }
+   val pushUnread = inbox.fetchUnreadCount(push)
+   inbox.updateMessageState(
+       InboxStateChange.MARK_READ,
+       InboxFilter.where(InboxReadFilter.UNREAD, InboxArchiveFilter.ACTIVE, push)
+   )
+   inbox.clearAll(push)
+   // inbox.clearAll() would act on every message type, including UNKNOWN
+   ```
+</details>
+
+<details>
+   <summary>Java</summary>
+
+   ```java
+   import com.klaviyo.inbox.InboxMessageType;
+   import com.klaviyo.inbox.KlaviyoInbox;
+   import java.util.Collections;
+
+   KlaviyoInbox.fetchUnreadCount(
+       Collections.singleton(InboxMessageType.PUSH),
+       result -> { /* InboxResult<Integer>: the unread count of push messages */ }
+   );
+   ```
+</details>
+
+- `null` and a set naming every type match the same messages. An empty set matches nothing.
+- A cursor only continues the query it came from, `types` included. Under any other `types` it throws
+  `InboxException.InvalidCursor`, so start again from the first page.
+- A push whose stored content cannot be read is still `InboxMessageType.PUSH`.
+- Updating state by message ID works on any type.
+
+### Updating Message State
+Read and archived state are independent, and are stored on the device only. Use `InboxStateChange`
+(`MARK_READ`, `MARK_UNREAD`, `ARCHIVE`, `UNARCHIVE`) with a single message ID, a list of IDs, or an
+`InboxFilter`. Bulk calls return how many messages actually changed, and repeating a call returns 0.
+
+<details open>
+   <summary>Kotlin</summary>
+
+   ```kotlin
+   import com.klaviyo.inbox.InboxArchiveFilter
+   import com.klaviyo.inbox.InboxFilter
+   import com.klaviyo.inbox.InboxReadFilter
+   import com.klaviyo.inbox.InboxStateChange
+
+   // One message
+   inbox.updateMessageState(message.id, InboxStateChange.MARK_READ)
+
+   // Archive every active message
+   inbox.updateMessageState(
+       InboxStateChange.ARCHIVE,
+       InboxFilter.where(InboxReadFilter.ALL, InboxArchiveFilter.ACTIVE)
+   )
+
+   // Mark every unread message as read
+   inbox.updateMessageState(
+       InboxStateChange.MARK_READ,
+       InboxFilter.where(InboxReadFilter.UNREAD, InboxArchiveFilter.ALL)
+   )
+   ```
+</details>
+
+<details>
+   <summary>Java</summary>
+
+   ```java
+   import com.klaviyo.inbox.*;
+
+   // Archive every active message
+   KlaviyoInbox.updateMessageState(
+       InboxStateChange.ARCHIVE,
+       InboxFilter.where(InboxReadFilter.ALL, InboxArchiveFilter.ACTIVE),
+       result -> { /* InboxResult<Integer>: how many changed */ }
+   );
+   ```
+</details>
+
+`Klaviyo.resetProfile()` clears the inbox (see [Reset Profile](#reset-profile)). `clearAll()` removes the current
+company's messages of the given `types` (every type by default) without resetting the profile.
+
+### Observing Changes
+`Klaviyo.mobileInbox.changes` is a `Flow<Unit>` that emits when a push is captured, a message's state changes,
+or messages are cleared. It carries no data: collect it, then fetch again. Start collecting before your first
+fetch so a change in between is not missed. From Java, use `KlaviyoInbox.addChangeListener` and
+`removeChangeListener`.
+
+### Tracking Clicks
+When the user taps a message, or one of the buttons your UI shows for it (built from the push content's `actions`), call
+`trackMessageClick(message, action)`. It records a **Clicked Inbox Message** event, and does not mark the message
+read or open its destination. Navigating to `message.defaultDestination` or `action.destination` stays with your
+app. The SDK does not mark messages read automatically, so also update message state where it fits your UI.
 
 ## Deep Linking
 Klaviyo [Deep Links](https://help.klaviyo.com/hc/en-us/articles/14750403974043) allow you to navigate to a

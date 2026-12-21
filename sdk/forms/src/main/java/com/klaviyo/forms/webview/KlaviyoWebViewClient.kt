@@ -15,10 +15,12 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER
 import androidx.webkit.WebViewFeature.isFeatureSupported
 import com.klaviyo.analytics.state.State
+import com.klaviyo.core.KlaviyoException
 import com.klaviyo.core.Registry
 import com.klaviyo.core.auth.AuthTokenException
 import com.klaviyo.core.auth.AuthTokenManager
 import com.klaviyo.core.config.Clock
+import com.klaviyo.core.safeCall
 import com.klaviyo.core.safeLaunch
 import com.klaviyo.core.utils.WeakReferenceDelegate
 import com.klaviyo.core.utils.startActivityIfResolved
@@ -32,17 +34,24 @@ import com.klaviyo.forms.bridge.NativeBridgeMessage
 import com.klaviyo.forms.bridge.compileJson
 import com.klaviyo.forms.bridge.toBridgeJson
 import com.klaviyo.forms.presentation.PresentationManager
+import com.klaviyo.forms.preview.FormsPreviewTokenStore
 import java.io.BufferedReader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Manages the [KlaviyoWebView] instance that powers In-App Forms behavior, triggering, rendering and display,
  * and handles all its [android.webkit.WebViewClient] delegate methods, and loading of klaviyo.js
+ *
+ * @param isInitialized set to true when a webview is created and false when it is released,
+ *  so it reflects whether forms can be presented. Backs [com.klaviyo.forms.FormsProvider.registrationState].
  */
-internal class KlaviyoWebViewClient() : AndroidWebViewClient(), WebViewClient, JavaScriptEvaluator {
+internal class KlaviyoWebViewClient(
+    private val isInitialized: MutableStateFlow<Boolean> = MutableStateFlow(false)
+) : AndroidWebViewClient(), WebViewClient, JavaScriptEvaluator {
 
     /**
      * For timeout on awaiting the native bridge [com.klaviyo.forms.bridge.NativeBridgeMessage.HandShook] event
@@ -80,11 +89,26 @@ internal class KlaviyoWebViewClient() : AndroidWebViewClient(), WebViewClient, J
         }
 
         val webView = KlaviyoWebView().also { this.webView = it }
+        isInitialized.value = true
         loadJob?.cancel()
         loadJob = scope.safeLaunch {
             val token = awaitInitialToken()
             Registry.threadHelper.runOnUiThread {
-                if (this@KlaviyoWebViewClient.webView === webView) loadTemplate(webView, token)
+                // Posted to the main looper, outside safeLaunch's handler, so the whole block needs its own error boundary
+                safeCall {
+                    if (this@KlaviyoWebViewClient.webView !== webView) return@safeCall
+
+                    try {
+                        loadTemplate(webView, token)
+                    } catch (e: KlaviyoException) {
+                        Registry.log.warning(
+                            "In-App Forms not loaded. Call registerForInAppForms again after Klaviyo.initialize.",
+                            e
+                        )
+                        // Release the unloaded webview so the next registerForInAppForms creates a fresh one
+                        destroyWebView()
+                    }
+                }
             }
         }
     }
@@ -113,17 +137,23 @@ internal class KlaviyoWebViewClient() : AndroidWebViewClient(), WebViewClient, J
      * Render the template and load it into [webView]. [token] is seeded only if it is still the
      * manager's current token, so a profile replaced while the token was awaited cannot receive
      * the previous profile's JWT. Must be called on the UI thread.
+     *
+     * @throws com.klaviyo.core.config.MissingAPIKey before doing anything else if the SDK has no API key,
+     *  e.g. when forms are registered before [com.klaviyo.analytics.Klaviyo.initialize]
      */
     private fun loadTemplate(webView: KlaviyoWebView, token: String?) {
+        val companyId = Registry.config.apiKey
         val nativeBridge = Registry.get<NativeBridge>()
         val jsBridge = Registry.get<JsBridge>()
         val handshake: List<HandshakeSpec> = nativeBridge.handshake + jsBridge.handshake
         val jwt = token?.takeIf { Registry.get<AuthTokenManager>().isCurrentToken(it) }.orEmpty()
+        // Already validated by the store; escaped with the other values below
+        val previewToken = Registry.getOrNull<FormsPreviewTokenStore>()?.token.orEmpty()
 
         val klaviyoJsUrl = Registry.config.baseCdnUrl.toUri()
             .buildUpon()
             .path("onsite/js/klaviyo.js")
-            .appendQueryParameter("company_id", Registry.config.apiKey)
+            .appendQueryParameter("company_id", companyId)
             .appendQueryParameter("env", "in-app")
             .appendAssetSource()
             .build()
@@ -144,6 +174,7 @@ internal class KlaviyoWebViewClient() : AndroidWebViewClient(), WebViewClient, J
                 "FORMS_ENVIRONMENT" to Registry.config.formEnvironment.templateName,
                 "KLAVIYO_PROFILE" to Registry.get<State>().getAsProfile().toBridgeJson(),
                 "KLAVIYO_JWT" to jwt,
+                "KLAVIYO_FORMS_PREVIEW_TOKEN" to previewToken,
                 "DEVICE_INFO" to DeviceInfoProvider.current().toJson()
             )
         )
@@ -236,8 +267,10 @@ internal class KlaviyoWebViewClient() : AndroidWebViewClient(), WebViewClient, J
 
                 webView.destroy()
                 this.webView = null
+                isInitialized.value = false
             }
         } ?: run {
+            isInitialized.value = false
             Registry.log.warning("Unable to destroy IAF - null WebView reference")
         }
     }

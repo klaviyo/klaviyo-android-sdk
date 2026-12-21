@@ -112,7 +112,7 @@ internal class KlaviyoConfigTest : BaseTest() {
 
         assertEquals(API_KEY, KlaviyoConfig.apiKey)
         assertEquals(100, KlaviyoConfig.debounceInterval)
-        assertEquals(10_000, KlaviyoConfig.networkTimeout)
+        assertEquals(30_000, KlaviyoConfig.networkTimeout)
         assertEquals(2_000, KlaviyoConfig.uxNetworkTimeout)
         assertEquals(
             10_000L,
@@ -148,7 +148,7 @@ internal class KlaviyoConfigTest : BaseTest() {
             .build()
 
         assertEquals(100, KlaviyoConfig.debounceInterval)
-        assertEquals(10_000, KlaviyoConfig.networkTimeout)
+        assertEquals(30_000, KlaviyoConfig.networkTimeout)
         assertEquals(2_000, KlaviyoConfig.uxNetworkTimeout)
         assertEquals(
             10_000L,
@@ -186,12 +186,30 @@ internal class KlaviyoConfigTest : BaseTest() {
 
     @Test
     fun `KlaviyoConfig Builder missing API key throws expected exception`() {
+        // KlaviyoConfig is a singleton, and a keyless build no longer clears a key set by an earlier test
+        KlaviyoConfig.apiKey = ""
+
         assertThrows(MissingAPIKey::class.java) {
             KlaviyoConfig.Builder()
                 .applicationContext(mockContext)
                 .build()
                 .apiKey
         }
+    }
+
+    @Test
+    fun `KlaviyoConfig Builder partial build does not clear an API key that is already set`() {
+        KlaviyoConfig.Builder()
+            .apiKey(API_KEY)
+            .applicationContext(mockContext)
+            .build()
+
+        // A keyless build, as registerForLifecycleCallbacks makes, must not wipe the key
+        KlaviyoConfig.Builder()
+            .applicationContext(mockContext)
+            .build()
+
+        assertEquals(API_KEY, KlaviyoConfig.apiKey)
     }
 
     @Test(expected = MissingContext::class)

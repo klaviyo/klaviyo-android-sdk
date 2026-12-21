@@ -54,10 +54,10 @@ object KlaviyoConfig : Config {
     /**
      * Network request timeout duration
      *
-     * Reasoning: Ten seconds accommodates a reasonable network latency
+     * Reasoning: Thirty seconds avoids abandoning requests the server already accepted
      * On a perfect connection our API calls should take around 1 second
      */
-    private const val NETWORK_TIMEOUT_DEFAULT: Int = 10_000
+    private const val NETWORK_TIMEOUT_DEFAULT: Int = 30_000
 
     /**
      * Network request timeout duration for a request that impacts critical user experience
@@ -101,7 +101,11 @@ object KlaviyoConfig : Config {
         private set
     override lateinit var sdkName: String private set
     override lateinit var sdkVersion: String private set
+
+    // Volatile: written by whichever thread initializes, read by background threads such as the debounce timer
+    @Volatile
     private var _apiKey: String = ""
+
     override var apiKey: String
         get() = _apiKey.ifEmpty {
             throw MissingAPIKey()
@@ -310,7 +314,8 @@ object KlaviyoConfig : Config {
                 R.string.klaviyo_sdk_version_override
             )
 
-            KlaviyoConfig.apiKey = apiKey
+            // A partial (keyless) build must never clear a key that is already set
+            if (apiKey.isNotEmpty()) KlaviyoConfig.apiKey = apiKey
             KlaviyoConfig.applicationContext = context
 
             KlaviyoConfig.debounceInterval = debounceInterval

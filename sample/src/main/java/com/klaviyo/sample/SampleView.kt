@@ -72,6 +72,8 @@ private object UiConstants {
     const val FORMS_SECTION = "In-App Forms"
     const val PUSH_SECTION = "Push Notifications"
     const val LOCATION_SECTION = "Location & Geofencing"
+    const val INBOX_SECTION = "Mobile Inbox"
+    const val OPEN_INBOX = "Open Inbox validation"
 
     // Labels
     const val EXTERNAL_ID_LABEL = "External ID"
@@ -182,6 +184,20 @@ fun SampleView(
                     "JWT set for the next token fetch"
                 ),
                 onAuthTokenProviderRegisteredChange = viewModel::updateAuthTokenProviderRegistration,
+                formsPreviewToken = viewModel.formsPreviewToken,
+                isFormsPreviewEnabled = viewModel.isFormsPreviewEnabled,
+                onFormsPreviewTokenChange = viewModel::updateFormsPreviewToken,
+                applyFormsPreviewToken = {
+                    viewModel.applyFormsPreviewToken()
+                    onShowToast(
+                        when {
+                            viewModel.formsPreviewToken.isBlank() -> "Forms preview ended"
+                            viewModel.isFormsPreviewTokenValid() -> "Forms preview started"
+                            else -> "Malformed forms preview token"
+                        }
+                    )
+                },
+                onFormsPreviewEnabledChange = viewModel::updateFormsPreviewEnabled,
                 hasLocationPermission = viewModel.hasLocationPermission,
                 hasBackgroundLocationPermission = viewModel.hasBackgroundLocationPermission,
                 isGeofencingRegistered = viewModel.isGeofencingRegistered,
@@ -279,6 +295,11 @@ private fun SampleViewContent(
     onPastedJwtChange: (String) -> Unit = {},
     applyPastedJwt: () -> Unit = {},
     onAuthTokenProviderRegisteredChange: (Boolean) -> Unit = {},
+    formsPreviewToken: String = "",
+    isFormsPreviewEnabled: Boolean = false,
+    onFormsPreviewTokenChange: (String) -> Unit = {},
+    applyFormsPreviewToken: () -> Unit = {},
+    onFormsPreviewEnabledChange: (Boolean) -> Unit = {},
     requestPermission: () -> Unit = {},
     requestLocationPermission: () -> Unit = {},
     requestBackgroundLocationPermission: () -> Unit = {},
@@ -432,6 +453,35 @@ private fun SampleViewContent(
                 trailingIcon = { EntryTrailingButton(onClick = applyPastedJwt) }
             )
         }
+        ViewRow(horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Forms preview")
+            Switch(
+                checked = isFormsPreviewEnabled,
+                onCheckedChange = onFormsPreviewEnabledChange,
+                modifier = Modifier.semantics {
+                    contentDescription = "Forms preview"
+                    testTag = SampleTestTags.TOGGLE_FORMS_PREVIEW
+                }
+            )
+        }
+        if (isFormsPreviewEnabled) {
+            ProfileTextField(
+                label = "Forms preview token",
+                value = formsPreviewToken,
+                onValueChange = onFormsPreviewTokenChange,
+                keyboardType = KeyboardType.Ascii,
+                imeAction = ImeAction.Done,
+                keyboardActions = KeyboardActions(onDone = { applyFormsPreviewToken() }),
+                singleLine = true,
+                testTag = SampleTestTags.FIELD_FORMS_PREVIEW_TOKEN,
+                trailingIcon = {
+                    EntryTrailingButton(
+                        onClick = applyFormsPreviewToken,
+                        modifier = Modifier.semantics { testTag = SampleTestTags.BTN_SET_FORMS_PREVIEW_TOKEN }
+                    )
+                }
+            )
+        }
         ViewRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton(
                 text = UiConstants.REGISTER,
@@ -491,6 +541,19 @@ private fun SampleViewContent(
                 onUnregisterFromGeofencing = unregisterFromGeofencing,
                 onRefreshGeofences = refreshGeofences
             )
+        }
+
+        ViewRow { HorizontalDivider(Modifier, DividerDefaults.Thickness, DividerDefaults.color) }
+
+        // SETUP NOTE: Mobile Inbox has no registration. The `inbox` module is on the classpath, so pushes
+        // are captured already. This only opens a screen that reads them back.
+        SectionHeader(UiConstants.INBOX_SECTION)
+        val inboxContext = LocalContext.current
+        ViewRow {
+            OutlinedButton(
+                onClick = { inboxContext.startActivity(InboxActivity.intent(inboxContext)) },
+                modifier = Modifier.semantics { testTag = InboxTestTags.BTN_OPEN }
+            ) { Text(UiConstants.OPEN_INBOX) }
         }
     }
 }
