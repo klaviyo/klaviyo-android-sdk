@@ -158,6 +158,18 @@ The SDK uses JUnit for unit testing with each module containing its own test dir
 - Test both happy paths and error cases
 - Prefer verifying log level over exact message content to avoid brittle tests
 
+### Minification (R8)
+
+Before a release, check that new or changed Android code survives minification on both AGP 8 and AGP 9.
+AGP 9 sets `android.r8.strictFullModeForKeepRules=true`, so a `-keep` with no member spec no longer keeps constructors.
+
+- Build a minified release of the sample or test app on each AGP version and exercise the new feature.
+- Grep logcat for `NoSuchMethodException`, `ClassNotFoundException` and `Failed to create an instance`.
+- When something is stripped, add a keep rule with a member spec to the module's `consumer-rules.pro`,
+  e.g. `-keep class com.klaviyo.inbox.InboxDatabase_Impl { <init>(); }`.
+
+Known cases: `androidx.work.impl.WorkDatabase_Impl` (MAGE-1199) and `com.klaviyo.inbox.InboxDatabase_Impl` (MAGE-2005).
+
 ### Code Style
 
 The project enforces the Kotlin code style using ktlint with some customizations:
