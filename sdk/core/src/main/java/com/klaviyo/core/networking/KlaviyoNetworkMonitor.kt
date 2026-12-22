@@ -5,6 +5,7 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
 import com.klaviyo.core.Registry
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
@@ -31,14 +32,14 @@ internal object KlaviyoNetworkMonitor : NetworkMonitor {
     private val registrationLock = Any()
 
     /**
-     * True once the callback has been successfully registered with the system.
+     * True while [networkCallback] is registered with the system. Guarded by [registrationLock].
      * Remains false after a failed attempt so that registration can be retried.
      */
-    @Volatile
-    private var isRegistered = false
+    private var isCallbackRegistered = false
 
     /**
-     * Last state broadcast to observers, used to suppress duplicate broadcasts
+     * Last state broadcast to observers, used to suppress duplicate broadcasts.
+     * Cleared when the callback is released, so a later registration broadcasts afresh.
      */
     private val lastBroadcastState = AtomicReference<NetworkState?>(null)
 
@@ -78,8 +79,8 @@ internal object KlaviyoNetworkMonitor : NetworkMonitor {
      * @param observer
      */
     override fun onNetworkChange(observer: NetworkObserver) {
-        initializeNetworkListener()
         networkChangeObservers += observer
+        initializeNetworkListener()
     }
 
     /**
@@ -89,6 +90,10 @@ internal object KlaviyoNetworkMonitor : NetworkMonitor {
      */
     override fun offNetworkChange(observer: NetworkObserver) {
         networkChangeObservers -= observer
+
+        if (networkChangeObservers.isEmpty()) {
+            teardownNetworkListener()
+        }
     }
 
     /**
@@ -153,29 +158,55 @@ internal object KlaviyoNetworkMonitor : NetworkMonitor {
     }
 
     /**
-     * Idempotent, thread-safe setup to observe network changes with connectivityManager.
+     * Setup to observe network changes with connectivityManager. No-op if already registered.
      * If registration fails, it will be attempted again the next time an observer is added.
+     *
+     * We passively observe the system's default network, rather than actively requesting one,
+     * so we do not hold a network request open or count toward the app's request limit.
+     * - API 24+: [ConnectivityManager.registerDefaultNetworkCallback] tracks the same network
+     *   that [ConnectivityManager.getActiveNetwork] reports, which is what we query for state.
+     * - API 23: that method is unavailable, so fall back to [ConnectivityManager.registerNetworkCallback]
      */
-    private fun initializeNetworkListener() {
-        if (isRegistered) return
+    private fun initializeNetworkListener() = synchronized(registrationLock) {
+        if (isCallbackRegistered) return
 
-        synchronized(registrationLock) {
-            if (isRegistered) return
-
-            val networkRequest = NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build()
-
-            try {
-                connectivityManager.requestNetwork(networkRequest, networkCallback)
-                isRegistered = true
-                Registry.log.verbose("Attached network monitor")
-            } catch (e: SecurityException) {
-                Registry.log.warning(
-                    "Failed to attach network monitor, degraded performance around requests may occur",
-                    e
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                connectivityManager.registerDefaultNetworkCallback(networkCallback)
+            } else {
+                connectivityManager.registerNetworkCallback(
+                    NetworkRequest.Builder()
+                        .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        .build(),
+                    networkCallback
                 )
             }
+            isCallbackRegistered = true
+            Registry.log.verbose("Attached network monitor")
+        } catch (e: RuntimeException) {
+            Registry.log.warning(
+                "Failed to attach network monitor, degraded performance around requests may occur",
+                e
+            )
+        }
+    }
+
+    /**
+     * Release the system callback once nobody is observing, so that it is not leaked
+     * and registration can be retried by the next observer.
+     */
+    private fun teardownNetworkListener() = synchronized(registrationLock) {
+        if (!isCallbackRegistered || networkChangeObservers.isNotEmpty()) return
+
+        try {
+            connectivityManager.unregisterNetworkCallback(networkCallback)
+            Registry.log.verbose("Detached network monitor")
+        } catch (e: IllegalArgumentException) {
+            // Thrown if the callback was not registered, which is the state we want anyway
+            Registry.log.warning("Network monitor was not registered", e)
+        } finally {
+            isCallbackRegistered = false
+            lastBroadcastState.set(null)
         }
     }
 }
