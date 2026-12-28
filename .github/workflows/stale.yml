@@ -9,6 +9,7 @@ jobs:
     name: Check for Stale Issues and PRs
     runs-on: ubuntu-22.04
     permissions:
+      actions: write
       issues: write
       pull-requests: write
     steps:
