@@ -11,6 +11,7 @@ import com.klaviyo.forms.FormLifecycleEvent.FormShown
 import com.klaviyo.forms.InAppFormsConfig
 import com.klaviyo.forms.registerForInAppForms
 import com.klaviyo.forms.registerFormLifecycleHandler
+import com.klaviyo.forms.registerFormWillDisplayHandler
 import com.klaviyo.location.registerGeofencing
 import kotlin.time.Duration.Companion.seconds
 
@@ -29,6 +30,12 @@ class SampleApplication : Application() {
         val klaviyoPublicKey = validatePublicKey(BuildConfig.KLAVIYO_PUBLIC_KEY)
 
         Klaviyo.initialize(klaviyoPublicKey, applicationContext)
+            .registerFormWillDisplayHandler { form ->
+                Registry.log.debug(
+                    "Form Lifecycle: ${form.formName} (${form.formId}) Will Display (${form.formType})"
+                )
+                form.formId != "FORM_ID_TO_BLOCK"
+            }
             .registerForInAppForms(
                 InAppFormsConfig(
                     loadTimeout = 30.seconds,

@@ -137,6 +137,33 @@ fun Klaviyo.unregisterFormLifecycleHandler(): Klaviyo =
     safeApply { Registry.unregister<FormLifecycleHandler>() }
 
 /**
+ * Register a synchronous handler to decide whether a form can appear.
+ *
+ * The handler runs on the main thread. Registering again replaces the previous display handler.
+ * If no display handler is installed, or if it throws, the SDK allows the form.
+ */
+@OptIn(AdvancedAPI::class)
+fun Klaviyo.registerFormWillDisplayHandler(handler: FormWillDisplayHandler): Klaviyo =
+    safeApply { Registry.register<FormDisplayGate>(FormDisplayGate.Synchronous(handler)) }
+
+/** Remove the current display handler. */
+@OptIn(AdvancedAPI::class)
+fun Klaviyo.unregisterFormWillDisplayHandler(): Klaviyo =
+    safeApply { Registry.unregister<FormDisplayGate>() }
+
+/**
+ * Register a display handler for a hybrid SDK to answer through its bridge.
+ *
+ * The handler runs on the main thread. If the bridge does not resolve the decision
+ * before the SDK's timeout, the form is allowed.
+ */
+@AdvancedAPI
+fun Klaviyo.registerFormDisplayBridgeHandler(
+    handler: (FormWillDisplay, FormDisplayReply) -> Unit
+): Klaviyo =
+    safeApply { Registry.register<FormDisplayGate>(FormDisplayGate.Bridge(handler)) }
+
+/**
  * Java-friendly static methods for In-App Forms.
  * Kotlin users should use the extension functions on [Klaviyo] instead.
  */
@@ -222,5 +249,17 @@ object KlaviyoForms {
     @JvmStatic
     fun unregisterFormLifecycleHandler() {
         Klaviyo.unregisterFormLifecycleHandler()
+    }
+
+    /** Register a synchronous handler to decide whether a form can appear. */
+    @JvmStatic
+    fun registerFormWillDisplayHandler(handler: FormWillDisplayHandler) {
+        Klaviyo.registerFormWillDisplayHandler(handler)
+    }
+
+    /** Remove the current display handler. */
+    @JvmStatic
+    fun unregisterFormWillDisplayHandler() {
+        Klaviyo.unregisterFormWillDisplayHandler()
     }
 }
