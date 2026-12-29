@@ -162,7 +162,7 @@ internal object KlaviyoNetworkMonitor : NetworkMonitor {
      * If registration fails, it will be attempted again the next time an observer is added.
      *
      * We passively observe the system's default network, rather than actively requesting one,
-     * so we do not hold a network request open or count toward the app's request limit.
+     * so we do not hold a network request open.
      * - API 24+: [ConnectivityManager.registerDefaultNetworkCallback] tracks the same network
      *   that [ConnectivityManager.getActiveNetwork] reports, which is what we query for state.
      * - API 23: that method is unavailable, so fall back to [ConnectivityManager.registerNetworkCallback]
