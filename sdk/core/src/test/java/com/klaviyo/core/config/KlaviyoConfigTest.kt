@@ -198,6 +198,31 @@ internal class KlaviyoConfigTest : BaseTest() {
     }
 
     @Test
+    fun `KlaviyoConfig Builder rejects a blank API key and keeps the earlier one`() {
+        KlaviyoConfig.Builder()
+            .apiKey(API_KEY)
+            .applicationContext(mockContext)
+            .build()
+
+        listOf("", " ", " \n\t").forEach { blank ->
+            assertThrows(MissingAPIKey::class.java) { KlaviyoConfig.Builder().apiKey(blank) }
+            assertEquals(API_KEY, KlaviyoConfig.apiKey)
+        }
+    }
+
+    @Test
+    fun `KlaviyoConfig Builder accepts a good API key after a blank one and does not trim it`() {
+        assertThrows(MissingAPIKey::class.java) { KlaviyoConfig.Builder().apiKey("  ") }
+
+        KlaviyoConfig.Builder()
+            .apiKey(" $API_KEY ")
+            .applicationContext(mockContext)
+            .build()
+
+        assertEquals(" $API_KEY ", KlaviyoConfig.apiKey)
+    }
+
+    @Test
     fun `KlaviyoConfig Builder partial build does not clear an API key that is already set`() {
         KlaviyoConfig.Builder()
             .apiKey(API_KEY)

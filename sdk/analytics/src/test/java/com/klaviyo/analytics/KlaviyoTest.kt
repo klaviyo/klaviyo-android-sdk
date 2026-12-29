@@ -61,6 +61,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -305,6 +306,49 @@ internal class KlaviyoTest : BaseTest() {
             mockApplication.unregisterComponentCallbacks(match { it == expectedConfigListener })
             mockApplication.registerComponentCallbacks(match { it == expectedConfigListener })
         }
+    }
+
+    @Test
+    fun `Initialize with a blank API key logs one error and changes nothing`() {
+        val config = Registry.get<Config>()
+        val state = Registry.get<State>()
+        val sideEffects = Registry.get<StateSideEffects>()
+        every { mockBuilder.apiKey(any()) } answers {
+            if (firstArg<String>().isBlank()) throw MissingAPIKey() else mockBuilder
+        }
+        clearMocks(mockBuilder, mockApplication, mockApiClient, answers = false)
+        clearMocks(spyLog, answers = false)
+
+        listOf("", " ", " \n\t").forEach {
+            Klaviyo.initialize(
+                apiKey = it,
+                applicationContext = mockContext
+            )
+        }
+
+        verify(exactly = 3) { spyLog.error(any(), any()) }
+        verify(exactly = 0) { mockBuilder.applicationContext(any()) }
+        verify(exactly = 0) { mockBuilder.build() }
+        verify(exactly = 0) { mockApplication.registerActivityLifecycleCallbacks(any()) }
+        verify(exactly = 0) { mockApiClient.startService() }
+        assertSame(config, Registry.get<Config>())
+        assertSame(state, Registry.get<State>())
+        assertSame(sideEffects, Registry.get<StateSideEffects>())
+        assertEquals(API_KEY, state.apiKey)
+    }
+
+    @Test
+    fun `Initialize with a good API key after a blank one works`() {
+        every { mockBuilder.apiKey(any()) } answers {
+            if (firstArg<String>().isBlank()) throw MissingAPIKey() else mockBuilder
+        }
+        Klaviyo.initialize(apiKey = " ", applicationContext = mockContext)
+        clearMocks(mockApiClient, answers = false)
+
+        Klaviyo.initialize(apiKey = "other-$API_KEY", applicationContext = mockContext)
+
+        verify(exactly = 1) { mockApiClient.startService() }
+        assertEquals("other-$API_KEY", Registry.get<State>().apiKey)
     }
 
     private fun verifyProfileDebounced() {
