@@ -10,6 +10,7 @@ import com.klaviyo.analytics.model.Event
 import com.klaviyo.analytics.model.EventKey
 import com.klaviyo.analytics.model.EventMetric
 import com.klaviyo.analytics.networking.ApiClient
+import com.klaviyo.analytics.state.SdkInitialization
 import com.klaviyo.analytics.state.State
 import com.klaviyo.analytics.state.StateSideEffects
 import com.klaviyo.core.Constants
@@ -161,6 +162,23 @@ internal class KlaviyoPushOpenHandlerTest : BaseTest() {
     fun `handlePush enqueues opened_push event for klaviyo push intent`() {
         Klaviyo.handlePush(mockIntent(stubIntentExtras))
         verifyOpenedPushEventEnqueued()
+    }
+
+    @Test
+    fun `initialize replays early push opens before notifying module listeners`() {
+        Registry.unregister<State>()
+        val order = mutableListOf<String>()
+        every { mockApiClient.enqueueEvent(match { it.metric == EventMetric.OPENED_PUSH }, any()) } answers {
+            order += "push open"
+            mockk(relaxed = true)
+        }
+        SdkInitialization.shared.addListener { order += "module" }
+        Klaviyo.handlePush(mockIntent(stubIntentExtras))
+        assertTrue(order.isEmpty())
+
+        Klaviyo.initialize(API_KEY, mockContext)
+
+        assertEquals(listOf("push open", "module"), order)
     }
 
     @Test

@@ -15,6 +15,7 @@ import com.klaviyo.analytics.model.Subscription
 import com.klaviyo.analytics.networking.ApiClient
 import com.klaviyo.analytics.networking.KlaviyoApiClient
 import com.klaviyo.analytics.state.KlaviyoState
+import com.klaviyo.analytics.state.SdkInitialization
 import com.klaviyo.analytics.state.State
 import com.klaviyo.analytics.state.StateSideEffects
 import com.klaviyo.core.Constants.BUTTON_LINK_PARAMETER
@@ -22,11 +23,11 @@ import com.klaviyo.core.Constants.PACKAGE_PREFIX
 import com.klaviyo.core.Constants.TRACKING_PARAMETER
 import com.klaviyo.core.Constants.URL_PARAMETER
 import com.klaviyo.core.Operation
-import com.klaviyo.core.PushTokenFetcher
 import com.klaviyo.core.Registry
 import com.klaviyo.core.auth.AuthTokenManager
 import com.klaviyo.core.config.Config
 import com.klaviyo.core.config.LifecycleException
+import com.klaviyo.core.config.MissingAPIKey
 import com.klaviyo.core.safeApply
 import com.klaviyo.core.safeCall
 import com.klaviyo.core.utils.takeIf
@@ -87,6 +88,8 @@ object Klaviyo {
      */
     @JvmStatic
     fun initialize(apiKey: String, applicationContext: Context) = safeApply {
+        if (apiKey.isBlank()) throw MissingAPIKey()
+
         Registry.register<Config>(
             Registry.configBuilder
                 .apiKey(apiKey)
@@ -116,8 +119,7 @@ object Klaviyo {
             }
         }
 
-        // Optional side effect, kept last so it can never interfere with core initialization
-        PushTokenFetcher.maybeAutoRegisterPushToken()
+        Registry.threadHelper.runOnUiThread { SdkInitialization.shared.complete() }
     }
 
     /**

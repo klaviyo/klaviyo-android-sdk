@@ -1,9 +1,18 @@
 package com.klaviyo.pushFcm
 
+import android.app.Application
+import com.klaviyo.analytics.Klaviyo
+import com.klaviyo.analytics.networking.ApiClient
+import com.klaviyo.analytics.state.State
+import com.klaviyo.core.Constants
 import com.klaviyo.core.PushTokenFetcher
 import com.klaviyo.core.Registry
+import com.klaviyo.core.config.Config
 import com.klaviyo.core.utils.AdvancedAPI
 import com.klaviyo.fixtures.BaseTest
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
 import org.junit.After
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -15,6 +24,9 @@ class KlaviyoPushTokenInitProviderTest : BaseTest() {
     @After
     override fun cleanup() {
         super.cleanup()
+        Registry.unregister<ApiClient>()
+        Registry.unregister<Config>()
+        Registry.unregister<State>()
         Registry.unregister<PushTokenFetcher>()
         Registry.unregister<PushNotificationDispatcher>()
         Registry.unregister<PushTapDispatcher>()
@@ -49,5 +61,47 @@ class KlaviyoPushTokenInitProviderTest : BaseTest() {
         KlaviyoPushTokenInitProvider().onCreate()
 
         assertTrue(Registry.getOrNull<PushTapDispatcher>() is KlaviyoPushTapDispatcher)
+    }
+
+    @Test
+    fun `the startup provider fetches the token once per successful initialization when opted in`() {
+        KlaviyoPushTokenInitProvider().onCreate()
+        KlaviyoPushTokenInitProvider().onCreate()
+        val fetcher = registerMockPushTokenFetcher()
+        every { mockConfig.hasManifestKey(Constants.AUTOMATIC_PUSH_TOKEN_FORWARDING) } returns true
+        every { mockConfig.getManifestBoolean(Constants.AUTOMATIC_PUSH_TOKEN_FORWARDING, false) } returns true
+        prepareInitialize()
+
+        verify(exactly = 0) { fetcher.fetchAndSetPushToken(any()) }
+        Klaviyo.initialize(API_KEY, mockContext)
+        Klaviyo.initialize(API_KEY, mockContext)
+
+        verify(exactly = 2) { fetcher.fetchAndSetPushToken(any()) }
+    }
+
+    @Test
+    fun `automatic push open tracking alone does not enable token fetching at initialization`() {
+        KlaviyoPushTokenInitProvider().onCreate()
+        val fetcher = registerMockPushTokenFetcher()
+        every { mockConfig.hasManifestKey(Constants.AUTOMATIC_PUSH_OPEN_TRACKING) } returns true
+        every { mockConfig.getManifestBoolean(Constants.AUTOMATIC_PUSH_OPEN_TRACKING, false) } returns true
+        prepareInitialize()
+
+        Klaviyo.initialize(API_KEY, mockContext)
+
+        verify(exactly = 0) { fetcher.fetchAndSetPushToken(any()) }
+    }
+
+    private fun prepareInitialize() {
+        val application = mockk<Application>(relaxed = true)
+        every { mockContext.applicationContext } returns application
+        val builder = mockk<Config.Builder>().apply {
+            every { apiKey(any()) } returns this
+            every { applicationContext(any()) } returns this
+            every { build() } returns mockConfig
+        }
+        every { Registry.configBuilder } returns builder
+        Registry.register<ApiClient>(mockk<ApiClient>(relaxed = true))
+        Registry.register<State>(mockk<State>(relaxed = true))
     }
 }

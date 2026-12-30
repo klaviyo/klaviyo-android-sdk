@@ -4,6 +4,7 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
+import com.klaviyo.analytics.state.SdkInitialization
 import com.klaviyo.core.PushTokenFetcher
 import com.klaviyo.core.Registry
 import com.klaviyo.core.utils.AdvancedAPI
@@ -22,9 +23,16 @@ internal class KlaviyoPushTokenInitProvider : ContentProvider() {
     @OptIn(AdvancedAPI::class)
     override fun onCreate(): Boolean {
         Registry.registerOnce<PushTokenFetcher> { KlaviyoPushTokenFetcher() }
+        SdkInitialization.shared.addListener(::fetchPushTokenAfterInitialization)
         Registry.registerOnce<PushTapDispatcher> { KlaviyoPushTapDispatcher() }
         Registry.registerOnce<PushNotificationDispatcher> { KlaviyoPushNotificationDispatcher() }
         return true
+    }
+
+    private companion object {
+        fun fetchPushTokenAfterInitialization() {
+            PushTokenFetcher.maybeAutoRegisterPushToken()
+        }
     }
 
     override fun query(
