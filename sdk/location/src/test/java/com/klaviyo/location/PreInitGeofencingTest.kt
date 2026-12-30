@@ -9,10 +9,14 @@ import com.klaviyo.core.Registry
 import com.klaviyo.core.config.Config
 import com.klaviyo.core.config.MissingAPIKey
 import com.klaviyo.fixtures.BaseTest
+import io.mockk.Runs
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 
@@ -56,6 +60,7 @@ internal class PreInitGeofencingTest : BaseTest() {
         Klaviyo.registerGeofencing()
         Klaviyo.registerGeofencing()
         verify(exactly = 0) { locationManager.startGeofenceMonitoring() }
+        assertFalse(Registry.isRegistered<PermissionMonitor>())
 
         Klaviyo.initialize(API_KEY, mockContext)
         verify(exactly = 1) { locationManager.startGeofenceMonitoring() }
@@ -66,10 +71,11 @@ internal class PreInitGeofencingTest : BaseTest() {
     }
 
     @Test
-    fun `unregister before initialization cancels pending geofencing`() {
+    fun `worker unregister cancels pending registration before initialization hands off`() {
         Klaviyo.registerGeofencing()
-        Klaviyo.unregisterGeofencing()
+        val unregisterOnUi = postFromWorker { Klaviyo.unregisterGeofencing() }
         Klaviyo.initialize(API_KEY, mockContext)
+        unregisterOnUi()
 
         verify(exactly = 0) { locationManager.startGeofenceMonitoring() }
         verify(exactly = 0) { locationManager.stopGeofenceMonitoring() }
@@ -83,5 +89,37 @@ internal class PreInitGeofencingTest : BaseTest() {
 
         Klaviyo.initialize(API_KEY, mockContext)
         verify(exactly = 1) { locationManager.startGeofenceMonitoring() }
+    }
+
+    @Test
+    fun `main thread unregister cancels earlier worker register before its handoff`() {
+        val registerOnUi = postFromWorker { Klaviyo.registerGeofencing() }
+        Klaviyo.unregisterGeofencing()
+        Klaviyo.initialize(API_KEY, mockContext)
+        registerOnUi()
+
+        verify(exactly = 0) { locationManager.startGeofenceMonitoring() }
+        verify(exactly = 0) { locationManager.stopGeofenceMonitoring() }
+    }
+
+    @Test
+    fun `main thread register supersedes earlier worker unregister before its handoff`() {
+        Klaviyo.initialize(API_KEY, mockContext)
+        Klaviyo.registerGeofencing()
+
+        val unregisterOnUi = postFromWorker { Klaviyo.unregisterGeofencing() }
+        Klaviyo.registerGeofencing()
+        unregisterOnUi()
+
+        verify(exactly = 1) { locationManager.startGeofenceMonitoring() }
+        verify(exactly = 0) { locationManager.stopGeofenceMonitoring() }
+    }
+
+    private fun postFromWorker(request: () -> Unit): () -> Unit {
+        val work = slot<() -> Unit>()
+        every { mockThreadHelper.runOnUiThread(capture(work)) } just Runs
+        request()
+        every { mockThreadHelper.runOnUiThread(any()) } answers { firstArg<() -> Unit>().invoke() }
+        return work.captured
     }
 }
