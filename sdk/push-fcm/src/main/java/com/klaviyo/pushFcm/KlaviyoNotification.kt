@@ -26,6 +26,7 @@ import com.klaviyo.pushFcm.KlaviyoRemoteMessage.ActionButton
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.CarouselCardAction
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.actionButtons
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.appendActionButtonExtras
+import com.klaviyo.pushFcm.KlaviyoRemoteMessage.appendCarouselCardExtras
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.appendKlaviyoExtras
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.body
 import com.klaviyo.pushFcm.KlaviyoRemoteMessage.carouselBody
@@ -293,9 +294,9 @@ class KlaviyoNotification(private val message: RemoteMessage) {
             return builder
         }
 
-        // Carousel push: the body tap opens the current card's own destination. The card position
-        // rides on the intent for card attribution, which isn't reported on `$opened_push` yet
-        // (PUSH-1944). A card deep link also rides as [Constants.CAROUSEL_CARD_LINK_EXTRA], so
+        // Carousel push: the body tap opens the current card's own destination and stamps the
+        // card's position, title, action and link for `$opened_push`. A card deep link also rides
+        // as [Constants.CAROUSEL_CARD_LINK_EXTRA], so
         // `Klaviyo.getKlaviyoDeepLink` still finds it when no activity resolves the link and the
         // host is launched without intent data. Arrows are RemoteViews click targets, not actions.
         val card = cards.getOrNull(carouselIndex.coerceIn(0, cards.lastIndex))
@@ -307,9 +308,15 @@ class KlaviyoNotification(private val message: RemoteMessage) {
             destination = card?.action,
             extras = {
                 if (card != null) {
-                    putExtra(CarouselConstants.CAROUSEL_POSITION_EXTRA, card.position)
-                    (card.action as? CarouselCardAction.DeepLink)?.let { link ->
+                    appendCarouselCardExtras(card)
+                    val link = card.action as? CarouselCardAction.DeepLink
+                    if (link != null) {
                         putExtra(Constants.CAROUSEL_CARD_LINK_EXTRA, link.uri.toString())
+                    } else {
+                        // Any card without a deep link (Open App, or a web URL opened in the
+                        // browser). The payload's own url is still copied onto this intent for
+                        // analytics, but it is not where this card leads, so say so explicitly.
+                        putExtra(Constants.CAROUSEL_CARD_NO_LINK_EXTRA, "true")
                     }
                 }
             },

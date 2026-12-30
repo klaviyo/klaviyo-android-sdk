@@ -12,6 +12,8 @@ import com.klaviyo.analytics.state.State
 import com.klaviyo.core.Constants
 import com.klaviyo.core.Constants.ACTION_BUTTONS_PARAMETER
 import com.klaviyo.core.Constants.BUTTON_LINK_PARAMETER
+import com.klaviyo.core.Constants.CARD_LINK_PARAMETER
+import com.klaviyo.core.Constants.CARD_POSITION_PARAMETER
 import com.klaviyo.core.Constants.KEY_VALUE_PAIRS
 import com.klaviyo.core.Constants.PACKAGE_PREFIX
 import com.klaviyo.core.Constants.TRACKING_PARAMETER
@@ -131,7 +133,7 @@ internal object KlaviyoPushOpenHandler {
      * A `key_value_pairs` extra that is not a JSON object, and an `action_buttons` extra that is
      * not a JSON array, are removed from [intent]. Otherwise the
      * token is the string value in the key/value pairs, else the first of these links that carries
-     * it: the intent data, then the payload `Button Link`, `url` and `web_url` extras, then the
+     * it: the intent data, then the payload `Button Link`, `Card Link`, `url` and `web_url` extras, then the
      * trampoline's browser URL extra, then the carousel card link extra. The token is removed
      * from the key/value pairs and from every one of those links, so it reaches neither `$opened_push`, nor the host's deep link handling,
      * nor the URL the trampoline opens in the browser. The preview parameter is also removed from
@@ -142,6 +144,7 @@ internal object KlaviyoPushOpenHandler {
         val keyValuePairsExtra = PACKAGE_PREFIX + KEY_VALUE_PAIRS
         val linkExtras = listOf(
             PACKAGE_PREFIX + BUTTON_LINK_PARAMETER,
+            PACKAGE_PREFIX + CARD_LINK_PARAMETER,
             PACKAGE_PREFIX + URL_PARAMETER,
             PACKAGE_PREFIX + WEB_URL_PARAMETER,
             Constants.BROWSER_URL_EXTRA,
@@ -234,6 +237,8 @@ internal object KlaviyoPushOpenHandler {
                 val rawValue = intent.extras?.getString(key, "") ?: ""
                 val parsedValue = when (eventKey.name) {
                     KEY_VALUE_PAIRS -> parseKeyValuePairs(rawValue) ?: return@forEach
+                    // Reported as an integer, like iOS; Intent extras carry it as a string.
+                    CARD_POSITION_PARAMETER -> rawValue.toIntOrNull() ?: return@forEach
                     else -> rawValue
                 }
 
