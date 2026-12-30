@@ -12,11 +12,13 @@ import com.klaviyo.analytics.model.EventKey
 import com.klaviyo.analytics.model.EventMetric
 import com.klaviyo.analytics.model.Profile
 import com.klaviyo.analytics.model.ProfileKey
+import com.klaviyo.analytics.model.StateKey
 import com.klaviyo.analytics.model.Subscription
 import com.klaviyo.analytics.networking.ApiClient
 import com.klaviyo.analytics.networking.requests.ResolveDestinationResult
 import com.klaviyo.analytics.state.KlaviyoState
 import com.klaviyo.analytics.state.ProfileEventObserver
+import com.klaviyo.analytics.state.SdkInitialization
 import com.klaviyo.analytics.state.State
 import com.klaviyo.analytics.state.StateChange
 import com.klaviyo.analytics.state.StateChangeObserver
@@ -930,10 +932,6 @@ internal class KlaviyoTest : BaseTest() {
         assertEquals(Klaviyo.getPushToken(), PUSH_TOKEN)
     }
 
-    private fun setAutomaticPushOpenTracking(enabled: Boolean) = every {
-        mockConfig.getManifestBoolean(Constants.AUTOMATIC_PUSH_OPEN_TRACKING, false)
-    } returns enabled
-
     // The proactive fetch requires an explicit opt-in; production resolves the three-valued flag via
     // Registry.config. BaseTest leaves hasManifestKey false, i.e. UNSET, unless a test says otherwise.
     private fun setAutomaticPushTokenForwarding(state: AutomaticPushTokenForwarding) {
@@ -949,45 +947,86 @@ internal class KlaviyoTest : BaseTest() {
         Klaviyo.initialize(apiKey = API_KEY, applicationContext = mockContext)
 
     @Test
-    fun `initialize triggers automatic push token fetch when token forwarding is on and fetcher is registered`() {
+    fun `initialize with a blank API key does not start the SDK`() {
+        clearMocks(mockApiClient, answers = false)
+
+        Klaviyo.initialize(apiKey = "   ", applicationContext = mockContext)
+
+        verify(exactly = 0) { mockApiClient.startService() }
+    }
+
+    @Test
+    fun `initialize with a blank API key leaves initialization listeners pending`() {
+        Registry.unregister<SdkInitialization>()
+        val initialization = SdkInitialization.shared
+        var calls = 0
+        initialization.addListener { calls++ }
+
+        Klaviyo.initialize(apiKey = "   ", applicationContext = mockContext)
+
+        assertFalse(initialization.isInitialized)
+        assertEquals(0, calls)
+
+        reinitialize()
+
+        assertTrue(initialization.isInitialized)
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun `initialize notifies listeners on a cold start and each repeat with the persisted key`() {
+        Registry.unregister<SdkInitialization>()
+        Registry.unregister<State>()
+        spyDataStore.store(StateKey.API_KEY.name, API_KEY)
+        val initialization = SdkInitialization.shared
+        val observedKeys = mutableListOf<String?>()
+        initialization.addListener { observedKeys += Registry.get<State>().apiKey }
+
+        reinitialize()
+        reinitialize()
+
+        assertTrue(initialization.isInitialized)
+        assertEquals(listOf(API_KEY, API_KEY), observedKeys)
+    }
+
+    @Test
+    fun `initialize marks readiness and notifies listeners on the main-thread handoff`() {
+        Registry.unregister<SdkInitialization>()
+        val handoff = slot<() -> Unit>()
+        every { mockThreadHelper.runOnUiThread(capture(handoff)) } just Runs
+        val initialization = SdkInitialization.shared
+        val readinessWhenNotified = mutableListOf<Boolean>()
+        initialization.addListener { readinessWhenNotified += initialization.isInitialized }
+
+        reinitialize()
+
+        assertFalse(initialization.isInitialized)
+        assertTrue(readinessWhenNotified.isEmpty())
+
+        handoff.captured()
+
+        assertEquals(listOf(true), readinessWhenNotified)
+    }
+
+    @Test
+    fun `a throwing initialization listener does not prevent other listeners from running`() {
+        var called = false
+        SdkInitialization.shared.addListener { throw IllegalStateException("listener failed") }
+        SdkInitialization.shared.addListener { called = true }
+
+        reinitialize()
+
+        assertTrue(called)
+    }
+
+    @Test
+    fun `initialize does not fetch push tokens without the push module startup listener`() {
         val mockFetcher = registerMockPushTokenFetcher()
         setAutomaticPushTokenForwarding(AutomaticPushTokenForwarding.ENABLED)
 
         reinitialize()
 
-        verify(exactly = 1) { mockFetcher.fetchAndSetPushToken(any()) }
-    }
-
-    @Test
-    fun `initialize does not fetch push token when the token forwarding flag is absent`() {
-        val mockFetcher = registerMockPushTokenFetcher()
-        setAutomaticPushTokenForwarding(AutomaticPushTokenForwarding.UNSET)
-
-        reinitialize()
-
-        verify(inverse = true) { mockFetcher.fetchAndSetPushToken(any()) }
-    }
-
-    @Test
-    fun `initialize fetches push token when token forwarding is on even if automatic push tracking is off`() {
-        // Independence: token forwarding no longer depends on the open-tracking flag
-        val mockFetcher = registerMockPushTokenFetcher()
-        setAutomaticPushOpenTracking(false)
-        setAutomaticPushTokenForwarding(AutomaticPushTokenForwarding.ENABLED)
-
-        reinitialize()
-
-        verify(exactly = 1) { mockFetcher.fetchAndSetPushToken(any()) }
-    }
-
-    @Test
-    fun `initialize does not fetch push token when token forwarding is off`() {
-        val mockFetcher = registerMockPushTokenFetcher()
-        setAutomaticPushTokenForwarding(AutomaticPushTokenForwarding.DISABLED)
-
-        reinitialize()
-
-        verify(inverse = true) { mockFetcher.fetchAndSetPushToken(any()) }
+        verify(exactly = 0) { mockFetcher.fetchAndSetPushToken(any()) }
     }
 
     @Test
@@ -998,42 +1037,6 @@ internal class KlaviyoTest : BaseTest() {
         Klaviyo.setPushToken(PUSH_TOKEN)
 
         verify(exactly = 1) { mockApiClient.enqueuePushToken(PUSH_TOKEN, any()) }
-    }
-
-    @Test
-    fun `initialize does not fetch push token when only automatic push tracking is on`() {
-        // Independence: automatic push tracking alone must not trigger token forwarding
-        val mockFetcher = registerMockPushTokenFetcher()
-        setAutomaticPushOpenTracking(true)
-        setAutomaticPushTokenForwarding(AutomaticPushTokenForwarding.DISABLED)
-
-        reinitialize()
-
-        verify(inverse = true) { mockFetcher.fetchAndSetPushToken(any()) }
-    }
-
-    @Test
-    fun `initialize does not crash and logs a warning when the push token fetch throws`() {
-        val mockFetcher = registerMockPushTokenFetcher()
-        setAutomaticPushTokenForwarding(AutomaticPushTokenForwarding.ENABLED)
-        every { mockFetcher.fetchAndSetPushToken(any()) } throws RuntimeException("fetch blew up")
-
-        // runCatching around the fetch must contain the failure so initialize still completes
-        reinitialize()
-
-        verify(exactly = 1) { mockFetcher.fetchAndSetPushToken(any()) }
-        verify { spyLog.warning(any(), any()) }
-    }
-
-    @Test
-    fun `initialize does not crash when flag is on but no push token fetcher is registered`() {
-        Registry.unregister<PushTokenFetcher>()
-        setAutomaticPushTokenForwarding(AutomaticPushTokenForwarding.ENABLED)
-
-        // push-fcm absent: lookup is null and automatic registration is a graceful no-op
-        reinitialize()
-
-        assertNull(Registry.getOrNull<PushTokenFetcher>())
     }
 
     @Test

@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import com.klaviyo.analytics.state.SdkInitialization
 import com.klaviyo.core.BuildConfig
 import com.klaviyo.core.PushTokenFetcher
 import com.klaviyo.core.Registry
@@ -174,6 +175,7 @@ abstract class BaseTest {
 
     @After
     open fun cleanup() {
+        Registry.unregister<SdkInitialization>()
         Registry.unregister<PushTokenFetcher>()
         unmockkObject(Registry)
         clearAllMocks(answers = false, childMocks = false)
