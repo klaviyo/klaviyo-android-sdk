@@ -3,6 +3,7 @@ package com.klaviyo.pushFcm
 import android.app.Application
 import com.klaviyo.analytics.Klaviyo
 import com.klaviyo.analytics.networking.ApiClient
+import com.klaviyo.analytics.state.SdkInitialization
 import com.klaviyo.analytics.state.State
 import com.klaviyo.core.Constants
 import com.klaviyo.core.PushTokenFetcher
@@ -74,6 +75,7 @@ class KlaviyoPushTokenInitProviderTest : BaseTest() {
 
         verify(exactly = 0) { fetcher.fetchAndSetPushToken(any()) }
         Klaviyo.initialize(API_KEY, mockContext)
+        verify(exactly = 1) { fetcher.fetchAndSetPushToken(any()) }
         Klaviyo.initialize(API_KEY, mockContext)
 
         verify(exactly = 2) { fetcher.fetchAndSetPushToken(any()) }
@@ -90,6 +92,50 @@ class KlaviyoPushTokenInitProviderTest : BaseTest() {
         Klaviyo.initialize(API_KEY, mockContext)
 
         verify(exactly = 0) { fetcher.fetchAndSetPushToken(any()) }
+    }
+
+    @Test
+    fun `explicitly disabling token forwarding prevents the init-time fetch`() {
+        KlaviyoPushTokenInitProvider().onCreate()
+        val fetcher = registerMockPushTokenFetcher()
+        every { mockConfig.hasManifestKey(Constants.AUTOMATIC_PUSH_TOKEN_FORWARDING) } returns true
+        every { mockConfig.getManifestBoolean(Constants.AUTOMATIC_PUSH_TOKEN_FORWARDING, false) } returns false
+        prepareInitialize()
+
+        Klaviyo.initialize(API_KEY, mockContext)
+
+        verify(exactly = 0) { fetcher.fetchAndSetPushToken(any()) }
+    }
+
+    @Test
+    fun `init-time token fetch failure logs a warning and leaves the SDK initialized`() {
+        KlaviyoPushTokenInitProvider().onCreate()
+        val fetcher = registerMockPushTokenFetcher()
+        val failure = IllegalStateException("fetch failed")
+        every { fetcher.fetchAndSetPushToken(any()) } throws failure
+        every { mockConfig.hasManifestKey(Constants.AUTOMATIC_PUSH_TOKEN_FORWARDING) } returns true
+        every { mockConfig.getManifestBoolean(Constants.AUTOMATIC_PUSH_TOKEN_FORWARDING, false) } returns true
+        prepareInitialize()
+
+        Klaviyo.initialize(API_KEY, mockContext)
+
+        verify(exactly = 1) { fetcher.fetchAndSetPushToken(any()) }
+        verify { spyLog.warning(any(), failure) }
+        assertTrue(SdkInitialization.shared.isInitialized)
+    }
+
+    @Test
+    fun `initialization succeeds if automatic forwarding is enabled without a fetcher`() {
+        KlaviyoPushTokenInitProvider().onCreate()
+        Registry.unregister<PushTokenFetcher>()
+        every { mockConfig.hasManifestKey(Constants.AUTOMATIC_PUSH_TOKEN_FORWARDING) } returns true
+        every { mockConfig.getManifestBoolean(Constants.AUTOMATIC_PUSH_TOKEN_FORWARDING, false) } returns true
+        prepareInitialize()
+
+        Klaviyo.initialize(API_KEY, mockContext)
+
+        assertTrue(SdkInitialization.shared.isInitialized)
+        assertNull(Registry.getOrNull<PushTokenFetcher>())
     }
 
     private fun prepareInitialize() {

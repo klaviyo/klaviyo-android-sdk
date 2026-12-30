@@ -81,7 +81,7 @@ object Klaviyo {
 
     /**
      * Configure Klaviyo SDK with your account's public API Key and application context.
-     * This must be called to before using any other SDK functionality
+     * Call this before using SDK features unless their registration API supports deferring until initialization.
      *
      * @param apiKey Your Klaviyo account's public API Key
      * @param applicationContext
