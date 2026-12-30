@@ -117,10 +117,10 @@ The sample app serves as both a reference implementation and a testing tool for 
       ```kotlin
       // build.gradle.kts
       dependencies {
-          implementation("com.github.klaviyo.klaviyo-android-sdk:analytics:4.8.0")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.8.0")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:forms:4.8.0")
-          implementation("com.github.klaviyo.klaviyo-android-sdk:location:4.8.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:analytics:4.9.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.9.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:forms:4.9.0")
+          implementation("com.github.klaviyo.klaviyo-android-sdk:location:4.9.0")
           implementation("com.github.klaviyo.klaviyo-android-sdk:inbox:4.8.0") // optional, see Mobile Inbox
       }
       ```
@@ -132,10 +132,10 @@ The sample app serves as both a reference implementation and a testing tool for 
       ```groovy
        // build.gradle
        dependencies {
-           implementation "com.github.klaviyo.klaviyo-android-sdk:analytics:4.8.0"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.8.0"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:forms:4.8.0"
-           implementation "com.github.klaviyo.klaviyo-android-sdk:location:4.8.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:analytics:4.9.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:push-fcm:4.9.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:forms:4.9.0"
+           implementation "com.github.klaviyo.klaviyo-android-sdk:location:4.9.0"
            implementation "com.github.klaviyo.klaviyo-android-sdk:inbox:4.8.0" // optional, see Mobile Inbox
        }
       ```
