@@ -181,7 +181,7 @@ object KlaviyoConfig : Config {
         )
 
         override fun apiKey(apiKey: String) = apply {
-            this.apiKey = apiKey.takeIf { it.isNotEmpty() } ?: throw MissingAPIKey()
+            this.apiKey = apiKey.takeIf { it.isNotBlank() } ?: throw MissingAPIKey()
         }
 
         override fun applicationContext(context: Context) = apply {
