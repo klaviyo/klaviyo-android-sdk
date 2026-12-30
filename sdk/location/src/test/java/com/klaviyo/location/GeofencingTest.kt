@@ -3,12 +3,15 @@ package com.klaviyo.location
 import android.content.Context
 import com.google.android.gms.location.LocationServices
 import com.klaviyo.analytics.Klaviyo
+import com.klaviyo.analytics.state.SdkInitialization
 import com.klaviyo.core.Registry
 import com.klaviyo.fixtures.BaseTest
 import com.klaviyo.fixtures.MockIntent
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
 import io.mockk.mockkStatic
+import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import io.mockk.verify
 import org.junit.After
@@ -28,6 +31,9 @@ internal class GeofencingTest : BaseTest() {
     @Before
     override fun setup() {
         super.setup()
+        val initialization = SdkInitialization.shared
+        mockkObject(initialization)
+        every { initialization.isInitialized } returns true
         mockkStatic(LocationServices::class)
         every { LocationServices.getGeofencingClient(any<Context>()) } returns mockk(relaxed = true)
         MockIntent.mockPendingIntent()
@@ -37,6 +43,7 @@ internal class GeofencingTest : BaseTest() {
 
     @After
     override fun cleanup() {
+        unmockkObject(SdkInitialization.shared)
         Registry.unregister<GeofencingProvider>()
         Registry.unregister<LocationManager>()
         Registry.unregister<PermissionMonitor>()
