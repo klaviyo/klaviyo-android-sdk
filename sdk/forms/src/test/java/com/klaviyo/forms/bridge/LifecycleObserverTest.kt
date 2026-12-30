@@ -8,6 +8,7 @@ import com.klaviyo.forms.FormsProvider
 import com.klaviyo.forms.InAppFormsConfig
 import com.klaviyo.forms.KlaviyoFormsProvider
 import com.klaviyo.forms.presentation.PresentationManager
+import com.klaviyo.forms.stubInitializedSdk
 import com.klaviyo.forms.webview.WebViewClient
 import io.mockk.every
 import io.mockk.mockk
@@ -29,6 +30,7 @@ class LifecycleObserverTest : BaseTest() {
     @Before
     override fun setup() {
         super.setup()
+        stubInitializedSdk()
         every { mockLifecycleMonitor.onActivityEvent(capture(observerSlot)) } returns Unit
         Registry.register<FormsProvider>(KlaviyoFormsProvider())
         Registry.register<InAppFormsConfig>(InAppFormsConfig(10.seconds))

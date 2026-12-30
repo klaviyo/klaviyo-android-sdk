@@ -46,6 +46,7 @@ import com.klaviyo.forms.preview.FormsPreviewTokenStore
 import com.klaviyo.forms.preview.VALID_PREVIEW_TOKEN
 import com.klaviyo.forms.reInitializeInAppForms
 import com.klaviyo.forms.registerForInAppForms
+import com.klaviyo.forms.stubInitializedSdk
 import com.klaviyo.forms.unregisterFromInAppForms
 import io.mockk.CapturingSlot
 import io.mockk.clearAllMocks
@@ -163,6 +164,7 @@ class KlaviyoWebViewClientTest : BaseTest() {
     @Before
     override fun setup() {
         super.setup()
+        stubInitializedSdk()
         Registry.register<JsBridge>(mockJsBridge)
         Registry.register<JsBridgeObserverCollection>(mockObserverCollection)
         Registry.register<NativeBridge>(mockBridge)
