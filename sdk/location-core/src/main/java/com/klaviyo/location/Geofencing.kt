@@ -8,6 +8,7 @@ import com.klaviyo.core.safeApply
 /**
  * Entrypoint to start geofence monitoring.
  * You should call this as early as possible in your application lifecycle, ideally at app launch.
+ * Calls made before [Klaviyo.initialize] are deferred until the SDK initializes.
  * Klaviyo will monitor for permission changes and start/stop geofence monitoring as needed.
  *
  * @throws MissingKlaviyoModule if the `com.klaviyo:location` module is not on the classpath.
@@ -19,6 +20,7 @@ fun Klaviyo.registerGeofencing(): Klaviyo =
 
 /**
  * Stops geofence monitoring.
+ * If registration is pending, cancels it before monitoring begins.
  * You can call this if you want to stop monitoring geofences, but it's not usually necessary.
  * Klaviyo will automatically stop monitoring if location permissions are revoked.
  *

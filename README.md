@@ -1236,8 +1236,10 @@ and creates events when transitions occur. These events can be used to trigger f
 and drive location-based marketing.
 
 ### Setup
-To begin, call `Klaviyo.registerGeofencing()` after initializing the SDK with your public API key.
-We recommend calling this as early as possible in your application lifecycle, ideally at app launch.
+Call `Klaviyo.registerGeofencing()` early in your application lifecycle, ideally at app launch.
+If you call it before `Klaviyo.initialize()`, the SDK remembers the registration and starts monitoring after
+initialization when the required permissions are granted. Call `Klaviyo.unregisterGeofencing()` before
+initialization to cancel a pending registration.
 
 <details open>
    <summary>Kotlin</summary>

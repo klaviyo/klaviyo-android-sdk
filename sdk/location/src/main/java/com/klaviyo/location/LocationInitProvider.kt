@@ -4,11 +4,16 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
+import com.klaviyo.analytics.state.SdkInitialization
 import com.klaviyo.core.Registry
 
 internal class LocationInitProvider : ContentProvider() {
     override fun onCreate(): Boolean {
-        Registry.registerOnce<GeofencingProvider> { KlaviyoGeofencingProvider() }
+        if (!Registry.isRegistered<GeofencingProvider>()) {
+            val provider = KlaviyoGeofencingProvider()
+            Registry.register<GeofencingProvider>(provider)
+            SdkInitialization.shared.addListener(provider::startPendingRegistration)
+        }
         return true
     }
 
