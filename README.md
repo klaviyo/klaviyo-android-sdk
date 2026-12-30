@@ -149,8 +149,9 @@ SDK can be responsive to changes in application state and network conditions, an
 persist data. Upon initialize, the SDK registers listeners for your application's activity lifecycle callbacks,
 to gracefully manage background processes.
 
-`Klaviyo.initialize()` **must** be called before any other SDK methods can be invoked. We recommend initializing from
-the earliest point in your application code, the `Application.onCreate()` method.
+Call `Klaviyo.initialize()` before using SDK features. You can register for in-app forms or geofencing
+before initialization, and the SDK starts them after initialization succeeds. We recommend initializing as early as
+possible in `Application.onCreate()`.
 
 **Note:** If you are unable to call `initialize` in `Application.onCreate()` (e.g. if your API key is dynamic and not yet available) you
 **must** call `Klaviyo.registerForLifecycleCallbacks(applicationContext)` and provide your API key via `initialize`
@@ -956,7 +957,9 @@ See the table below to understand available features by SDK version.
 | External URL CTAs    | 4.5.1               |
 
 ### Setup
-To begin, call `Klaviyo.registerForInAppForms()` after initializing the SDK with your public API key.
+To begin, call `Klaviyo.registerForInAppForms()`. If you call it before `Klaviyo.initialize()`, Forms starts after
+initialization with the latest configuration you passed. Call `Klaviyo.unregisterFromInAppForms()` to cancel a
+pending registration.
 Once registered, the SDK may launch an overlay Activity at any time to present a form according to its targeting and 
 behavior settings configured in your Klaviyo account. For the best user experience, we recommend registering after any
 splash screen or loading animations have completed. Depending on your app's architecture, this might be in your

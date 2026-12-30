@@ -4,12 +4,17 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.net.Uri
+import com.klaviyo.analytics.state.SdkInitialization
 import com.klaviyo.core.Registry
 import com.klaviyo.core.forms.FormsPreviewTokenSink
 
 internal class FormsInitProvider : ContentProvider() {
     override fun onCreate(): Boolean {
-        Registry.registerOnce<FormsProvider> { KlaviyoFormsProvider() }
+        if (!Registry.isRegistered<FormsProvider>()) {
+            val provider = KlaviyoFormsProvider()
+            Registry.register<FormsProvider>(provider)
+            SdkInitialization.shared.addListener(provider::registerPending)
+        }
         Registry.registerOnce<FormsPreviewTokenSink> {
             FormsPreviewTokenSink { token -> Registry.get<FormsProvider>().startPreview(token) }
         }

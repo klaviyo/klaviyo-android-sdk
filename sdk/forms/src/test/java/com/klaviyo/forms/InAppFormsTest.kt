@@ -29,6 +29,7 @@ internal class InAppFormsTest : BaseTest() {
     @Before
     override fun setup() {
         super.setup()
+        stubInitializedSdk()
         Registry.register<FormsProvider>(KlaviyoFormsProvider())
         mockkConstructor(KlaviyoPresentationManager::class).apply {
             every { anyConstructed<KlaviyoPresentationManager>().dismiss() } returns Unit

@@ -18,6 +18,7 @@ import com.klaviyo.forms.presentation.PresentationManager
 import com.klaviyo.forms.reInitializeInAppForms
 import com.klaviyo.forms.registerForInAppForms
 import com.klaviyo.forms.startFormsPreview
+import com.klaviyo.forms.stubInitializedSdk
 import com.klaviyo.forms.unregisterFromInAppForms
 import com.klaviyo.forms.webview.JavaScriptEvaluator
 import com.klaviyo.forms.webview.WebViewClient
@@ -47,6 +48,7 @@ class FormsPreviewTokenTest : BaseTest() {
     @Before
     override fun setup() {
         super.setup()
+        stubInitializedSdk()
         Registry.register<FormsProvider>(KlaviyoFormsProvider())
         Registry.register<WebViewClient>(mockClient)
         Registry.register<JsBridge>(mockk<JsBridge>(relaxed = true))

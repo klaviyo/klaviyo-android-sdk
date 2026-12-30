@@ -2,6 +2,7 @@ package com.klaviyo.forms
 
 import androidx.annotation.UiThread
 import com.klaviyo.analytics.Klaviyo
+import com.klaviyo.analytics.state.SdkInitialization
 import com.klaviyo.core.Registry
 import com.klaviyo.core.forms.FormsPreview
 import com.klaviyo.core.safeApply
@@ -45,6 +46,8 @@ internal class KlaviyoFormsProvider : FormsProvider {
     @Volatile
     private var isRegistered = false
 
+    private var pendingConfig: InAppFormsConfig? = null
+
     /**
      * Written by [KlaviyoWebViewClient], which sets it whenever it creates or releases its
      * webview. Every path that stops forms, including the SDK's own teardowns, goes through there.
@@ -55,6 +58,12 @@ internal class KlaviyoFormsProvider : FormsProvider {
     override val registrationState: StateFlow<Boolean> = mutableRegistrationState.asStateFlow()
 
     override fun register(config: InAppFormsConfig) {
+        if (!SdkInitialization.shared.isInitialized) {
+            pendingConfig = config
+            return
+        }
+
+        pendingConfig = null
         isRegistered = true
         Registry.apply {
             register<InAppFormsConfig>(config)
@@ -70,6 +79,11 @@ internal class KlaviyoFormsProvider : FormsProvider {
             registerOnce<JsBridgeObserverCollection> { KlaviyoObserverCollection() }
         }
         Registry.get<WebViewClient>().initializeWebView()
+    }
+
+    @UiThread
+    fun registerPending() {
+        pendingConfig?.let(::register)
     }
 
     /**
@@ -123,6 +137,10 @@ internal class KlaviyoFormsProvider : FormsProvider {
     override fun unregister() {
         isRegistered = false
         Registry.getOrNull<FormsPreviewTokenStore>()?.clear()
+        if (pendingConfig != null) {
+            pendingConfig = null
+            return
+        }
         if (inAppIsRegistered()) {
             tearDownInAppForms()
         } else {

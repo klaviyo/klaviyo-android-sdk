@@ -2,6 +2,7 @@ package com.klaviyo.forms
 
 import android.net.Uri
 import com.klaviyo.analytics.Klaviyo
+import com.klaviyo.analytics.state.SdkInitialization
 import com.klaviyo.core.Registry
 import io.mockk.Runs
 import io.mockk.every
@@ -12,6 +13,12 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import io.mockk.verify
+
+internal fun stubInitializedSdk() {
+    Registry.register<SdkInitialization>(
+        mockk<SdkInitialization> { every { isInitialized } returns true }
+    )
+}
 
 /**
  * Utility class for mocking In-App Forms extension functions from Java tests.

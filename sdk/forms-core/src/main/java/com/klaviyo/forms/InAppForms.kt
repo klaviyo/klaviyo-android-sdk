@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
  * whenever a form is triggered by an event or condition according to the targeting and behavior
  * settings configured for forms in your Klaviyo account.
  *
- * Note: a public API key is required, so [Klaviyo.initialize] must be called first.
+ * If called before [Klaviyo.initialize], the SDK starts Forms after initialization using the latest configuration.
  * If the API key changes, the session will be re-initialized automatically with the new key.
  *
  * @param config see [InAppFormsConfig] for configuration options.
@@ -33,6 +33,7 @@ fun Klaviyo.registerForInAppForms(
 /**
  * Halt the In-App Forms services and observers,
  * hiding any currently displayed forms and preventing any further forms from being presented.
+ * Cancels any pending registration if the SDK has not initialized yet.
  *
  * @throws MissingKlaviyoModule if the `com.klaviyo:forms` module is not on the classpath.
  */
@@ -103,7 +104,7 @@ fun Klaviyo.handleFormsPreviewLink(uri: Uri?): Boolean =
  * For internal use only. This should not be used in production applications.
  * It may be changed or removed in any release without notice.
  *
- * The flow's value is `true` from [registerForInAppForms] until the SDK stops presenting forms,
+ * The flow's value is `true` once a registered Forms session starts until the SDK stops presenting forms,
  * whether that's from [unregisterFromInAppForms] or because the SDK tore forms down on its own,
  * for example when klaviyo.js fails to load in time or sends an abort.
  * A new collector receives the current value first.
