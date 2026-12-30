@@ -95,7 +95,7 @@ internal class JwtObserver : JsBridgeObserver {
 
     override fun stopObserver() {
         session = null
-        Registry.get<AuthTokenManager>().offTokenRefresh(refreshObserver)
+        Registry.getOrNull<AuthTokenManager>()?.offTokenRefresh(refreshObserver)
         synchronized(fetchLock) {
             fetchJob?.cancel()
             fetchJob = null

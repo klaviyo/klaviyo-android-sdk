@@ -101,7 +101,11 @@ object KlaviyoConfig : Config {
         private set
     override lateinit var sdkName: String private set
     override lateinit var sdkVersion: String private set
+
+    // Volatile: written by whichever thread initializes, read by background threads such as the debounce timer
+    @Volatile
     private var _apiKey: String = ""
+
     override var apiKey: String
         get() = _apiKey.ifEmpty {
             throw MissingAPIKey()
@@ -310,7 +314,8 @@ object KlaviyoConfig : Config {
                 R.string.klaviyo_sdk_version_override
             )
 
-            KlaviyoConfig.apiKey = apiKey
+            // A partial (keyless) build must never clear a key that is already set
+            if (apiKey.isNotEmpty()) KlaviyoConfig.apiKey = apiKey
             KlaviyoConfig.applicationContext = context
 
             KlaviyoConfig.debounceInterval = debounceInterval
