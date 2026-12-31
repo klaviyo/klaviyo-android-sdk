@@ -10,6 +10,9 @@ analytics, push notifications, and in-app messaging (aka forms).
 
 ## Common Commands
 
+On Linux x86_64, run build and test commands through the Nix dev shell from the repo root, e.g.
+`nix develop path:scripts/nix --command ./gradlew test ktlintCheck`.
+
 ### Build Commands
 
 ```bash
