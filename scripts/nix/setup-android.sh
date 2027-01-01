@@ -2,7 +2,8 @@
 #
 # Installs JDK 17 into $KLAVIYO_TOOLS_DIR/jdk and the Android SDK packages given
 # as arguments into $ANDROID_HOME. Linux x86_64 only. Anything already installed
-# is left alone.
+# is left alone. Google names API 37 and later platforms android-<n>.0, so
+# "platforms;android-<n>" is expanded to that name.
 set -euo pipefail
 
 JDK_URL="https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21%2B9/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21_9.tar.gz"
@@ -39,6 +40,13 @@ fi
 
 missing=()
 for package in "$@"; do
+  if [[ "$package" == *[-\;] ]]; then
+    echo "error: no version given for android package '$package'" >&2
+    exit 1
+  fi
+  if [[ "$package" =~ ^platforms\;android-([0-9]+)$ ]] && [ "${BASH_REMATCH[1]}" -ge 37 ]; then
+    package="$package.0"
+  fi
   dir="$ANDROID_HOME/${package//;//}"
   if [ ! -f "$dir/package.xml" ] && [ ! -f "$dir/source.properties" ]; then
     missing+=("$package")

@@ -26,12 +26,16 @@
           export ANDROID_HOME="''${ANDROID_HOME:-$KLAVIYO_TOOLS_DIR/android-sdk}"
           unset ANDROID_SDK_ROOT
 
-          if bash ${./setup-android.sh} "platform-tools" "platforms;android-36" "build-tools;36.0.0"; then
+          repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+          android_version() { sed -n "s/^version\.android\.$1=//p" "$repo_root/versions.properties"; }
+
+          if bash ${./setup-android.sh} "platform-tools" "platforms;android-$(android_version compileSdk)" "build-tools;$(android_version buildTools)"; then
             export JAVA_HOME="$KLAVIYO_TOOLS_DIR/jdk"
             export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
           else
             export NIX_FLAKE_SHELLHOOK_FAILED=1
           fi
+          unset -f android_version
         '';
       };
     };
