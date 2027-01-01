@@ -1,0 +1,106 @@
+name: nix-check
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/nix/**'
+      - '.github/workflows/nix-check.yml'
+      - 'versions.properties'
+  push:
+    branches:
+      - 'ci/nix-check/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nix-check:
+    name: Nix dev shell
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ANDROID_HOME: ''
+      ANDROID_SDK_ROOT: ''
+      ANDROID_NDK_HOME: ''
+      ANDROID_NDK_ROOT: ''
+      JAVA_HOME: ''
+      NIX_CONFIG: experimental-features = nix-command flakes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/lib/jvm /usr/share/dotnet /opt/ghc
+          df -h /
+
+      - name: Install Nix
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSfL https://nixos.org/nix/install -o "$RUNNER_TEMP/install-nix"
+          sh "$RUNNER_TEMP/install-nix" --no-daemon --yes --no-channel-add
+          echo "$HOME/.nix-profile/bin" >> "$GITHUB_PATH"
+
+      - name: Enter the dev shell
+        run: nix develop path:scripts/nix -c bash -c 'test -z "${NIX_FLAKE_SHELLHOOK_FAILED:-}"'
+
+      - name: Check shell versions against the repo
+        shell: nix develop path:scripts/nix -c bash -euo pipefail {0}
+        run: |
+          prop() { sed -n "s/^version\.android\.$1=//p" versions.properties; }
+          platform="$ANDROID_HOME/platforms/android-$(prop compileSdk)"
+          test -d "$platform" || test -d "$platform.0"
+          test -d "$ANDROID_HOME/build-tools/$(prop buildTools)"
+          echo "compileSdk $(prop compileSdk), buildTools $(prop buildTools)"
+          java -version
+
+      - name: Create placeholder Firebase config
+        run: |
+          cat > sample/google-services.json << 'EOF'
+          {
+            "project_info": {
+              "project_number": "123456789000",
+              "project_id": "nix-check-placeholder",
+              "storage_bucket": "nix-check-placeholder.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:123456789000:android:abc123def456ci",
+                  "android_client_info": {
+                    "package_name": "com.klaviyo.sample"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [
+                  {
+                    "current_key": "AIzaSyDummyKeyForCIBuildOnly1234567890123"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
+
+      - name: Unit tests
+        run: nix develop path:scripts/nix -c ./gradlew test --stacktrace --no-daemon
+
+      - name: Ktlint check
+        run: nix develop path:scripts/nix -c ./gradlew ktlintCheck --no-daemon
+
+      - name: Android lint
+        run: nix develop path:scripts/nix -c ./gradlew lintRelease --no-daemon
+
+      - name: Build debug
+        run: nix develop path:scripts/nix -c ./gradlew assembleDebug --no-daemon
